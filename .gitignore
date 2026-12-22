@@ -1,0 +1,22 @@
+# Generated locally by native-host/install-host.ps1 (contains local paths & Extension ID)
+native-host/com.clause.opencode.json
+
+# Dependencies & tooling
+node_modules/
+npm-debug.log*
+.cache/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*.tmp
+*.bak
+
+# Local debug captures
+test-dbg*.png
+*.log

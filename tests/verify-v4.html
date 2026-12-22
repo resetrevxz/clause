@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Clause v4 — Immaculate Card &amp; Icon UI</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      background: #e2e6ee;
+      font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+      display: flex;
+      gap: 24px;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .frame-col { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+    .label { font-size: 13px; font-weight: 600; color: #334155; }
+    iframe {
+      width: 396px;
+      height: 890px;
+      border: 1px solid rgba(15, 23, 42, 0.15);
+      border-radius: 16px;
+      background: #f4f6f9;
+      box-shadow: 0 20px 48px rgba(15, 23, 42, 0.14);
+    }
+  </style>
+</head>
+<body>
+  <div class="frame-col">
+    <div class="label">v4 Light · Clean Cards + Icons + Plus Jakarta Sans</div>
+    <iframe src="/tests/preview-harness.html?mode=dossier&theme=light"></iframe>
+  </div>
+  <div class="frame-col">
+    <div class="label">v4 Dark · Expanded Quote + Search + Review Check</div>
+    <iframe src="/tests/preview-harness.html?mode=dossier&theme=dark&expandFirst=1"></iframe>
+  </div>
+  <div class="frame-col">
+    <div class="label">v4 Settings · Zero Gemini Nano + Free Cloud Presets</div>
+    <iframe src="/tests/preview-harness.html?mode=dossier&theme=light&openSettings=1"></iframe>
+  </div>
+</body>
+</html>

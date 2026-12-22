@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check JavaScript syntax
+        run: |
+          for file in \
+            src/background/service-worker.js \
+            src/content/detector.js \
+            src/shared/cache.js \
+            src/shared/heuristic-engine.js \
+            src/shared/prompt-builder.js \
+            src/shared/tosdr.js \
+            src/shared/types.js \
+            src/sidepanel/sidepanel.js \
+            native-host/clause-opencode-host.mjs \
+            tests/run-tests.mjs; do
+            node --check "$file"
+          done
+
+      - name: Validate manifest.json
+        run: node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8')); console.log('manifest.json valid')"
+
+      - name: Run unit tests
+        run: |
+          node --input-type=module -e "
+            import assert from 'node:assert/strict';
+            import fs from 'node:fs';
+            import { analyzeHeuristically } from './src/shared/heuristic-engine.js';
+            import { buildBottomLine, buildSuggestedQuestions } from './src/shared/types.js';
+            import { preparePolicyText, extractJsonObject } from './src/shared/prompt-builder.js';
+
+            const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+            assert.equal(manifest.manifest_version, 3);
+            for (const p of Object.values(manifest.icons)) assert.ok(fs.existsSync(p), p);
+
+            const negated = analyzeHeuristically('We don\u2019t sell your personal information. You may request deletion at any time.', { domain: 'example.com', docType: 'Privacy Policy' });
+            assert.equal(negated.findings.some((f) => f.severity === 'high' && /sell/i.test(f.title)), false);
+            assert.equal(negated.findings.some((f) => f.severity === 'good' && /not sell/i.test(f.title)), true);
+
+            const hostile = analyzeHeuristically('You grant us a perpetual, irrevocable license to train our AI models. Disputes are resolved by binding arbitration. You may opt out within 30 days. Subscriptions renew automatically.', { domain: 'exampleapp.com', docType: 'Terms of Service' });
+            const bl = buildBottomLine(hostile.findings);
+            const qs = buildSuggestedQuestions(hostile.findings, 'exampleapp.com', 'Terms of Service');
+            assert.ok(bl.length >= 2 && bl.length <= 3);
+            assert.ok(qs.length >= 3);
+            assert.ok(preparePolicyText('A'.repeat(40000), 12000).length <= 12500);
+            assert.deepEqual(extractJsonObject('\`\`\`json\n{\"ok\":true}\n\`\`\`'), { ok: true });
+            console.log('CI unit checks passed');
+          "

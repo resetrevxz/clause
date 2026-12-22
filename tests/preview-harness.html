@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clause Side Panel Preview</title>
+  <link rel="stylesheet" href="../src/sidepanel/sidepanel.css" />
+  <script type="module">
+    import { analyzeHeuristically, answerHeuristically } from '../src/shared/heuristic-engine.js';
+    import { normalizeAnalysisResult } from '../src/shared/types.js';
+
+    const params = new URLSearchParams(location.search);
+    const mode = params.get('mode') || 'dossier';
+    const theme = params.get('theme') || 'light';
+
+    const FRIENDLY_POLICY = `
+Privacy Notice — Linen Notes
+
+We do not sell your personal information to any third parties. We never use your notes, attachments, or prompts to train AI models.
+You retain full ownership rights in your content, and you have the right to request deletion and data portability at any time.
+We will provide at least 30 days advance notice before any material changes take effect, and you may cancel your subscription at any time.
+`;
+
+    const friendlyAiResult = normalizeAnalysisResult(
+      {
+        score: 12,
+        headline: 'No data selling, no AI training on notes, and 30-day notice on changes.',
+        tldr: [
+          'Linen Notes commits explicitly to never selling personal data or training AI models on your content.',
+          'You keep full ownership of everything you write and can export or delete your account anytime.',
+          'Material policy changes require at least 30 days advance notice before taking effect.'
+        ],
+        findings: [
+          {
+            severity: 'good',
+            category: 'privacy',
+            title: 'Explicit commitment not to sell personal data',
+            explanation: 'Your personal information is never sold or brokered to third-party advertisers.',
+            quote: 'We do not sell your personal information to any third parties.'
+          },
+          {
+            severity: 'good',
+            category: 'ai',
+            title: 'Zero AI training on user content',
+            explanation: 'Notes, attachments, and prompts are strictly excluded from AI model training.',
+            quote: 'We never use your notes, attachments, or prompts to train AI models.'
+          },
+          {
+            severity: 'good',
+            category: 'content',
+            title: 'Full ownership & data portability',
+            explanation: 'You retain full rights to your work and can export or erase it whenever you leave.',
+            quote: 'You retain full ownership rights in your content, and you have the right to request deletion and data portability at any time.'
+          },
+          {
+            severity: 'good',
+            category: 'account',
+            title: '30-day advance notice for changes',
+            explanation: 'Material term updates are communicated at least a month before taking effect.',
+            quote: 'We will provide at least 30 days advance notice before any material changes take effect, and you may cancel your subscription at any time.'
+          }
+        ]
+      },
+      {
+        url: 'https://linennotes.example/privacy',
+        domain: 'linennotes.example',
+        title: 'Privacy Notice — Linen Notes',
+        docType: 'Privacy Policy',
+        wordCount: 1420,
+        engine: 'opencode',
+        model: 'opencode/deepseek-v4.1-flash-free',
+        tosdr: { id: 101, name: 'Linen Notes', grade: 'A', reviewed: true, url: 'https://tosdr.org/en/service/101' }
+      }
+    );
+
+    const SAMPLE_TOS = `
+Terms of Service — NovaStream Media Inc.
+
+1. License to User Uploads.
+You retain ownership rights in your content. However, by uploading videos, audio, or comments, you grant NovaStream a perpetual, irrevocable, worldwide, royalty-free, sublicensable license to reproduce, distribute, and display your content. We may also use your content and prompts to train our artificial intelligence and machine learning models.
+
+2. Automatic Renewal and Billing.
+Paid memberships automatically renew each month unless canceled before your renewal date. All fees and payments are final and non-refundable. We reserve the right to change pricing at any time for subsequent billing cycles. You may cancel your subscription at any time in account settings.
+
+3. Privacy and Advertising Partners.
+We collect precise geolocation data and share your personal information with third-party advertising partners for cross-context behavioral advertising. You have the right to request deletion and data portability of your personal information under GDPR and CCPA.
+
+4. Disputes and Arbitration.
+All disputes shall be resolved exclusively through mandatory binding individual arbitration, and you waive any right to participate in a class action lawsuit or trial by jury. You may opt out of this arbitration agreement within 30 days of creating your account.
+
+5. Account Termination.
+NovaStream may suspend or terminate your account at any time, for any reason, without prior notice or liability.
+`;
+
+    const SAMPLE_PRIVACY = `
+Privacy Notice — NovaStream Media Inc.
+We do not sell your personal information for direct cash, though we share device identifiers with third-party advertising networks for targeted advertising. We collect precise geolocation data when location permissions are enabled. In the event of a merger or acquisition, we may transfer your personal data to the acquiring entity. You have the right to request deletion of your personal data at any time.
+`;
+
+    const richAiResult = normalizeAnalysisResult(
+      {
+        score: 84,
+        headline: 'Trains AI on uploads. No refunds.',
+        tldr: [
+          'Your uploads can train their AI models permanently.',
+          'Plans auto-renew monthly with zero refunds.',
+          'Forced arbitration applies unless you opt out in 30 days.'
+        ],
+        findings: [
+          {
+            severity: 'high',
+            category: 'ai',
+            title: 'Trains AI on your content',
+            explanation: 'Your uploads, audio, or prompts can train their AI models.',
+            quote: 'We may also use your content and prompts to train our artificial intelligence and machine learning models.'
+          },
+          {
+            severity: 'high',
+            category: 'legal',
+            title: 'Forced private arbitration',
+            explanation: 'You waive jury trials and class-action lawsuits.',
+            quote: 'All disputes shall be resolved exclusively through mandatory binding individual arbitration, and you waive any right to participate in a class action lawsuit or trial by jury.'
+          },
+          {
+            severity: 'high',
+            category: 'content',
+            title: 'Permanent license to uploads',
+            explanation: 'They keep a worldwide license even after you delete files.',
+            quote: 'by uploading videos, audio, or comments, you grant NovaStream a perpetual, irrevocable, worldwide, royalty-free, sublicensable license to reproduce, distribute, and display your content.'
+          },
+          {
+            severity: 'high',
+            category: 'privacy',
+            title: 'Shares GPS & ad data',
+            explanation: 'Collects precise location and shares it with ad networks.',
+            quote: 'We collect precise geolocation data and share your personal information with third-party advertising partners for cross-context behavioral advertising.'
+          },
+          {
+            severity: 'high',
+            category: 'billing',
+            title: 'Auto-renews, no refunds',
+            explanation: 'Monthly plans renew automatically with strict no-refund rules.',
+            quote: 'Paid memberships automatically renew each month unless canceled before your renewal date. All fees and payments are final and non-refundable.'
+          },
+          {
+            severity: 'high',
+            category: 'account',
+            title: 'Can ban without notice',
+            explanation: 'They can suspend or delete your account for any reason.',
+            quote: 'NovaStream may suspend or terminate your account at any time, for any reason, without prior notice or liability.'
+          },
+          {
+            severity: 'medium',
+            category: 'billing',
+            title: 'Can raise prices anytime',
+            explanation: 'Subscription prices can go up on future billing cycles.',
+            quote: 'We reserve the right to change pricing at any time for subsequent billing cycles.'
+          },
+          {
+            severity: 'good',
+            category: 'legal',
+            title: '30-day arbitration opt-out',
+            explanation: 'Email them within 30 days to keep your right to sue.',
+            quote: 'You may opt out of this arbitration agreement within 30 days of creating your account.'
+          },
+          {
+            severity: 'good',
+            category: 'privacy',
+            title: 'Delete & export your data',
+            explanation: 'You can request full deletion or export under GDPR/CCPA.',
+            quote: 'You have the right to request deletion and data portability of your personal information under GDPR and CCPA.'
+          }
+        ]
+      },
+      {
+        url: 'https://novastream.example/terms',
+        domain: 'novastream.example',
+        title: 'Terms of Service — NovaStream Media Inc.',
+        docType: 'Terms of Service',
+        wordCount: 3840,
+        engine: 'opencode',
+        model: 'opencode/deepseek-v4.1-flash-free',
+        tosdr: { id: 536, name: 'NovaStream', grade: 'E', reviewed: true, url: 'https://tosdr.org/en/service/536' }
+      }
+    );
+
+    const previewSettings = {
+      autoPill: true,
+      applyPopups: true,
+      compactMode: true,
+      preferredEngine: 'auto',
+      opencodeModel: 'opencode/deepseek-v4.1-flash-free#low',
+      theme
+    };
+
+    globalThis.__CLAUSE_PREVIEW_ADAPTER__ = {
+      extensionId: 'abcdefghijklmnopabcdefghijklmnop',
+      getActiveTab: async () => ({
+        id: 1,
+        url: mode === 'good' ? 'https://linennotes.example/privacy' : 'https://novastream.example/terms'
+      }),
+      consumePendingTrigger: async () => null,
+      extractTab: async () => (
+        mode === 'good'
+          ? {
+              ok: true,
+              url: 'https://linennotes.example/privacy',
+              domain: 'linennotes.example',
+              title: 'Privacy Notice — Linen Notes',
+              docType: 'Privacy Policy',
+              kind: 'legal',
+              text: FRIENDLY_POLICY,
+              consentLinks: [],
+              allLinks: []
+            }
+          : {
+              ok: true,
+              url: 'https://novastream.example/terms',
+              domain: 'novastream.example',
+              title: 'Terms of Service — NovaStream Media Inc.',
+              docType: 'Terms of Service',
+              kind: mode === 'empty' ? 'consent' : 'legal',
+              text: SAMPLE_TOS,
+              consentLinks: [
+                { url: 'https://novastream.example/privacy', label: 'Privacy Policy', docType: 'Privacy Policy', nearConsent: true }
+              ],
+              allLinks: [
+                { url: 'https://novastream.example/privacy', label: 'Privacy Policy', docType: 'Privacy Policy', nearConsent: true },
+                { url: 'https://novastream.example/cookies', label: 'Cookie Notice', docType: 'Cookie Policy', nearConsent: false }
+              ]
+            }
+      ),
+      locateQuote: async () => true,
+      sendMessage: async (msg) => {
+        if (msg.type === 'GET_SETTINGS') return { ok: true, settings: previewSettings };
+        if (msg.type === 'SAVE_SETTINGS') return { ok: true, settings: Object.assign(previewSettings, msg.patch) };
+        if (msg.type === 'PREFETCH_POLICIES') {
+          const privA = analyzeHeuristically(SAMPLE_PRIVACY, { url: 'https://novastream.example/privacy', domain: 'novastream.example', title: 'Privacy Notice', docType: 'Privacy Policy' });
+          const cookA = analyzeHeuristically('We do not sell your personal information. You can opt out anytime.', { url: 'https://novastream.example/cookies', domain: 'novastream.example', title: 'Cookie Policy', docType: 'Cookie Policy' });
+          return {
+            ok: true,
+            items: [
+              { url: 'https://novastream.example/privacy', docType: 'Privacy Policy', doc: { url: 'https://novastream.example/privacy', domain: 'novastream.example', title: 'Privacy Notice', text: SAMPLE_PRIVACY }, analysis: privA },
+              { url: 'https://novastream.example/cookies', docType: 'Cookie Policy', doc: { url: 'https://novastream.example/cookies', domain: 'novastream.example', title: 'Cookie Policy', text: 'We do not sell your personal information.' }, analysis: cookA }
+            ]
+          };
+        }
+        if (msg.type === 'CHECK_NATIVE_HOST') return { ok: true, connected: true, opencodeVersion: 'opencode v2.6.6', idleRamMb: 0 };
+        if (msg.type === 'LIST_HISTORY') {
+          return {
+            ok: true,
+            items: [
+              { savedAt: Date.now() - 4 * 60 * 1000, result: richAiResult },
+              { savedAt: Date.now() - 42 * 60 * 1000, result: friendlyAiResult }
+            ]
+          };
+        }
+        if (msg.type === 'FETCH_POLICY_URL') {
+          return {
+            ok: true,
+            doc: {
+              url: msg.url,
+              domain: 'novastream.example',
+              title: 'Privacy Notice — NovaStream Media Inc.',
+              text: SAMPLE_PRIVACY
+            }
+          };
+        }
+        if (msg.type === 'ANALYZE_INSTANT') {
+          return { ok: true, result: analyzeHeuristically(msg.payload.text, msg.payload) };
+        }
+        if (msg.type === 'ANALYZE_DEEP') {
+          if (msg.payload.url.includes('linennotes')) {
+            return { ok: true, status: 'ok', result: friendlyAiResult };
+          }
+          if (msg.payload.url.includes('terms')) {
+            return { ok: true, status: 'ok', result: richAiResult };
+          }
+          const h = analyzeHeuristically(msg.payload.text, msg.payload);
+          h.provenance.engine = 'opencode';
+          h.provenance.model = 'opencode/deepseek-v4.1-flash-free';
+          return { ok: true, status: 'ok', result: h };
+        }
+        if (msg.type === 'ASK_DEEP') {
+          const ans = answerHeuristically(msg.payload.text, msg.payload.question);
+          return { ok: true, status: 'ok', ...ans, model: 'opencode/deepseek-v4.1-flash-free' };
+        }
+        return { ok: true };
+      }
+    };
+  </script>
+</head>
+<body>
+  <!-- Loads real sidepanel markup by fetching sidepanel.html body -->
+  <script type="module">
+    const res = await fetch('../src/sidepanel/sidepanel.html');
+    const html = await res.text();
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    document.body.innerHTML = '';
+    for (const node of Array.from(doc.body.childNodes)) {
+      if (node.tagName === 'SCRIPT') continue;
+      document.body.appendChild(document.importNode(node, true));
+    }
+    await import('../src/sidepanel/sidepanel.js');
+
+    const params = new URLSearchParams(location.search);
+    if (params.get('openSettings') === '1') {
+      setTimeout(() => document.getElementById('settingsBtn')?.click(), 220);
+    }
+    if (params.get('tab') === 'tldr') {
+      setTimeout(() => document.getElementById('tabTldr')?.click(), 220);
+    }
+    if (params.get('tab') === 'ask') {
+      setTimeout(() => document.getElementById('tabAsk')?.click(), 220);
+    }
+    if (params.get('expandFirst') === '1') {
+      setTimeout(() => document.querySelector('.clause-head')?.click(), 260);
+    }
+  </script>
+</body>
+</html>

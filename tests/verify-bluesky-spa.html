@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Bluesky SPA Modal Detection Verification</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #161e27;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+      display: grid;
+      place-items: center;
+      padding: 40px;
+    }
+    .modal {
+      width: 420px;
+      margin-right: 260px;
+      background: #1e2936;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 16px;
+      padding: 26px;
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.45);
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    .sub { margin: 0 0 18px; color: #94a3b8; font-size: 13.5px; }
+    input {
+      width: 100%;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #131b24;
+      color: #f8fafc;
+      margin-bottom: 12px;
+      font-size: 14px;
+    }
+    .notice { font-size: 13px; line-height: 1.55; color: #94a3b8; margin: 10px 0 18px; }
+    .notice a { color: #38bdf8; text-decoration: none; font-weight: 500; }
+    .btn {
+      width: 100%;
+      padding: 11px;
+      border: 0;
+      border-radius: 10px;
+      background: #0085ff;
+      color: #fff;
+      font-weight: 600;
+      font-size: 14px;
+    }
+  </style>
+  <script>
+    window.chrome = {
+      runtime: {
+        onMessage: { addListener() {} },
+        sendMessage: async (msg) => {
+          if (msg.type === 'GET_SETTINGS') return { ok: true, settings: { autoPill: true, applyPopups: true, snoozedDomains: [] } };
+          if (msg.type === 'QUICK_BRIEF') {
+            const isTos = String(msg.url).includes('tos');
+            return {
+              ok: true,
+              brief: isTos
+                ? {
+                    url: msg.url,
+                    domain: 'bsky.social',
+                    docType: 'Terms of Service',
+                    score: 69,
+                    grade: 'D',
+                    gradeLabel: 'High concern',
+                    headline: 'Forced arbitration & no-notice bans.',
+                    bottomLine: [
+                      { severity: 'high', text: 'Forced private arbitration' },
+                      { severity: 'high', text: 'Can ban without notice' },
+                      { severity: 'medium', text: 'Terms can change silently' }
+                    ],
+                    tosdr: null
+                  }
+                : {
+                    url: msg.url,
+                    domain: 'bsky.social',
+                    docType: 'Privacy Policy',
+                    score: 36,
+                    grade: 'C',
+                    gradeLabel: 'Mixed terms',
+                    headline: 'No data selling, but tracks ads.',
+                    bottomLine: [
+                      { severity: 'medium', text: 'Tracks you for targeted ads' },
+                      { severity: 'good', text: 'Does not sell your data' },
+                      { severity: 'good', text: 'Delete & export your data' }
+                    ],
+                    tosdr: null
+                  }
+            };
+          }
+          return { ok: true };
+        }
+      }
+    };
+  </script>
+</head>
+<body>
+  <div id="spa-root"></div>
+  <script src="/src/content/detector.js"></script>
+  <script>
+    // Simulates Bluesky React SPA mounting "Create account" dynamically WITHOUT URL change!
+    setTimeout(() => {
+      document.getElementById('spa-root').innerHTML = `
+        <div class="modal" role="dialog" aria-modal="true">
+          <h1>Create account</h1>
+          <p class="sub">Step 1 of 3 · Bluesky Social</p>
+          <input type="email" value="alex@example.com" />
+          <input type="password" value="••••••••••••" />
+          <p class="notice">
+            By creating an account you agree to the
+            <a href="https://bsky.social/about/support/tos">Terms of Service</a>
+            and
+            <a href="https://bsky.social/about/support/privacy-policy">Privacy Policy</a>.
+          </p>
+          <button class="btn" type="button">Next</button>
+        </div>
+      `;
+    }, 220);
+
+    // After debounced SPA detection + auto pre-rating attaches badges, open the Privacy Policy review card
+    setTimeout(() => {
+      const badges = document.querySelectorAll('[data-clause-link-badge]');
+      if (badges[1]) badges[1].click();
+    }, 1000);
+  </script>
+</body>
+</html>

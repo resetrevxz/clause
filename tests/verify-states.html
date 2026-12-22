@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Clause — Secondary States Verification</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 28px;
+      background: #e6eaf0;
+      font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+      display: flex;
+      gap: 24px;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .frame-col {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+    .label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #334155;
+    }
+    iframe {
+      width: 390px;
+      height: 860px;
+      border: 1px solid rgba(15, 23, 42, 0.16);
+      border-radius: 14px;
+      background: #fff;
+      box-shadow: 0 18px 42px rgba(15, 23, 42, 0.12);
+    }
+  </style>
+</head>
+<body>
+  <div class="frame-col">
+    <div class="label">Grade A Fair Policy · 390px</div>
+    <iframe src="/tests/preview-harness.html?mode=good&theme=light"></iframe>
+  </div>
+  <div class="frame-col">
+    <div class="label">Ask Policy Q&amp;A · 390px</div>
+    <iframe src="/tests/preview-harness.html?mode=dossier&theme=dark&tab=ask"></iframe>
+  </div>
+  <div class="frame-col">
+    <div class="label">Signup Discovery · 390px</div>
+    <iframe src="/tests/preview-harness.html?mode=empty&theme=light"></iframe>
+  </div>
+</body>
+</html>

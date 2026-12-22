@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Apply — NovaStream Careers (Clause Link-Side Popup Demo)</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: #f4f6fa;
+      font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+      color: #161b26;
+      display: grid;
+      place-items: center;
+      padding: 40px;
+    }
+    .form-card {
+      width: 440px;
+      margin-right: 260px;
+      background: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.11);
+      border-radius: 14px;
+      padding: 28px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.06);
+    }
+    h1 { margin: 0 0 6px; font-size: 22px; letter-spacing: -0.02em; }
+    .sub { margin: 0 0 20px; color: #5b6578; font-size: 14px; }
+    label.field { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; }
+    input[type="text"], input[type="email"] {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid #cbd2df;
+      margin-bottom: 14px;
+      font-size: 14px;
+    }
+    .consent {
+      display: flex;
+      align-items: flex-start;
+      gap: 9px;
+      font-size: 13px;
+      line-height: 1.5;
+      color: #475467;
+      margin: 8px 0 18px;
+    }
+    .consent a { color: #1d4ed8; font-weight: 600; }
+    .submit-btn {
+      width: 100%;
+      padding: 11px;
+      border: 0;
+      border-radius: 9px;
+      background: #111827;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+  </style>
+  <script>
+    // Mock chrome.runtime so the REAL detector.js runs identically to Chrome!
+    window.chrome = {
+      runtime: {
+        onMessage: { addListener() {} },
+        sendMessage: async (msg) => {
+          if (msg.type === 'GET_SETTINGS') {
+            return { ok: true, settings: { autoPill: true, applyPopups: true, snoozedDomains: [] } };
+          }
+          if (msg.type === 'QUICK_BRIEF') {
+            return {
+              ok: true,
+              brief: {
+                url: msg.url,
+                domain: 'novastream.example',
+                title: 'Terms of Service',
+                docType: msg.docType || 'Terms of Service',
+                score: 84,
+                grade: 'F',
+                gradeLabel: 'Severe concern',
+                headline: 'Trains AI on uploads, forces arbitration, and auto-renews with no refunds.',
+                quickTags: [
+                  { label: 'Trains AI', severity: 'high' },
+                  { label: 'Forced arbitration', severity: 'high' },
+                  { label: 'No refunds', severity: 'high' },
+                  { label: '30d opt-out', severity: 'good' }
+                ],
+                tldr: [
+                  'Uploads grant a permanent license and allow AI model training.',
+                  'Paid plans auto-renew monthly with no refunds.',
+                  'Disputes require binding arbitration unless you opt out in 30 days.'
+                ],
+                tosdr: { grade: 'E' }
+              }
+            };
+          }
+          return { ok: true };
+        }
+      }
+    };
+  </script>
+</head>
+<body>
+  <form class="form-card" onsubmit="return false">
+    <h1>Create your account</h1>
+    <p class="sub">Start your NovaStream creator workspace in seconds.</p>
+    <label class="field" for="name">Full name</label>
+    <input id="name" type="text" value="Alex Rivera" />
+    <label class="field" for="email">Work email</label>
+    <input id="email" type="email" value="alex@studio.example" />
+    <label class="consent">
+      <input type="checkbox" />
+      <span>
+        By continuing, I agree to the
+        <a id="tosLink" href="https://novastream.example/terms">Terms of Service</a>
+        and acknowledge the
+        <a id="privLink" href="https://novastream.example/privacy">Privacy Policy</a>.
+      </span>
+    </label>
+    <button class="submit-btn" type="submit">Agree &amp; Continue</button>
+  </form>
+
+  <script src="/src/content/detector.js"></script>
+  <script>
+    // Simulate hovering the Terms of Service link after detector initializes
+    setTimeout(() => {
+      const badge = document.querySelector('[data-clause-link-badge]');
+      if (badge) badge.click();
+    }, 350);
+  </script>
+</body>
+</html>

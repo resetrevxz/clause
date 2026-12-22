@@ -1,0 +1,53 @@
+{
+  "manifest_version": 3,
+  "name": "Clause — Fine Print Reader",
+  "short_name": "Clause",
+  "version": "1.0.0",
+  "description": "Reads Terms of Service, Privacy Policies, and signup fine print with concern stats, verbatim quote highlighting, and zero idle RAM.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Clause — Read the fine print",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "side_panel": {
+    "default_path": "src/sidepanel/sidepanel.html"
+  },
+  "background": {
+    "service_worker": "src/background/service-worker.js",
+    "type": "module"
+  },
+  "permissions": [
+    "activeTab",
+    "sidePanel",
+    "storage",
+    "nativeMessaging",
+    "scripting",
+    "tabs"
+  ],
+  "host_permissions": [
+    "https://api.tosdr.org/*",
+    "https://*/*",
+    "http://*/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://*/*",
+        "http://*/*"
+      ],
+      "js": [
+        "src/content/detector.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

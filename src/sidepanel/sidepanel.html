@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clause — Fine Print Reader</title>
+  <link rel="stylesheet" href="sidepanel.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Minimal Precision Masthead -->
+    <header class="masthead">
+      <div class="brand-group">
+        <span class="brand-mark" aria-hidden="true">§</span>
+        <div class="brand-copy">
+          <span class="brand-name">Clause</span>
+          <span class="brand-sep" aria-hidden="true">/</span>
+          <span id="domainLabel" class="domain-label">Inspecting tab…</span>
+        </div>
+      </div>
+      <div class="masthead-actions">
+        <button id="copySummaryBtn" class="icon-btn" type="button" title="Copy summary" aria-label="Copy summary" hidden>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+          </svg>
+        </button>
+        <button id="rescanBtn" class="icon-btn" type="button" title="Re-scan (R)" aria-label="Re-scan document">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>
+          </svg>
+        </button>
+        <button id="themeBtn" class="icon-btn" type="button" title="Toggle theme" aria-label="Toggle theme">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>
+          </svg>
+        </button>
+        <button id="settingsBtn" class="icon-btn" type="button" title="Settings" aria-label="Open settings">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="2" y1="14" x2="6" y2="14"/><line x1="10" y1="8" x2="14" y2="8"/><line x1="18" y1="16" x2="22" y2="16"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="mainContent" class="main-content">
+      <!-- Instant Pre-Fetched Policy Switcher -->
+      <nav id="docSwitcher" class="doc-switcher" aria-label="Detected policies" hidden></nav>
+
+      <!-- Live Status Banner -->
+      <div id="statusBanner" class="status-banner" role="status" aria-live="polite" hidden>
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="statusBannerText">Scanning…</span>
+      </div>
+
+      <!-- Empty / Signup Discovery State -->
+      <section id="emptyState" class="surface empty-card" hidden>
+        <div class="empty-icon-wrap" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+          </svg>
+        </div>
+        <h1 id="emptyTitle" class="empty-title">No fine print on this tab</h1>
+        <p id="emptyDesc" class="empty-desc">Open any Terms or Privacy Policy, pick a linked policy below, or paste text.</p>
+
+        <div id="discoveredLinksWrap" class="discovered-wrap" hidden>
+          <div class="micro-label">Detected on this page</div>
+          <div id="discoveredLinksList" class="discovered-list"></div>
+        </div>
+
+        <div class="empty-actions">
+          <button id="scanAnywayBtn" class="btn-primary" type="button">Scan this page</button>
+          <button id="togglePasteBtn" class="btn-secondary" type="button">Paste text</button>
+        </div>
+
+        <div id="pastePanel" class="paste-panel" hidden>
+          <label for="pasteTextarea" class="field-label">Paste Terms, Privacy Policy, or EULA</label>
+          <textarea id="pasteTextarea" class="paste-textarea" rows="5" placeholder="Paste legal text to summarize…"></textarea>
+          <button id="analyzePasteBtn" class="btn-primary" type="button">Analyze text</button>
+        </div>
+      </section>
+
+      <!-- Main Workspace -->
+      <div id="dossierView" class="dossier-view" hidden>
+        <!-- Focal Hero Verdict Surface -->
+        <section id="verdictCard" class="surface verdict-card" aria-label="Overall verdict">
+          <div id="verdictProgress" class="verdict-shimmer" hidden></div>
+
+          <div class="verdict-top">
+            <!-- Animated Precision Score Ring -->
+            <div id="gradeRing" class="score-ring" data-grade="C" aria-hidden="true">
+              <svg viewBox="0 0 56 56" class="ring-svg">
+                <circle class="ring-track" cx="28" cy="28" r="24" />
+                <circle id="ringArc" class="ring-arc" cx="28" cy="28" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8" />
+              </svg>
+              <span id="gradeLetter" class="ring-grade">–</span>
+            </div>
+
+            <div class="verdict-main">
+              <div class="verdict-meta-row">
+                <span id="scoreValue" class="score-num">0</span>
+                <span class="score-denom">risk</span>
+                <span id="gradeTag" class="risk-pill">Scanning</span>
+                <span id="savedTime" class="saved-time"></span>
+              </div>
+              <h1 id="verdictHeadline" class="verdict-headline">Reading fine print…</h1>
+            </div>
+          </div>
+
+          <!-- Ultra-Short 3-Line Bottom Line -->
+          <div id="bottomLineList" class="bottom-line"></div>
+
+          <div class="verdict-foot">
+            <div class="prov-left">
+              <span class="prov-dot" aria-hidden="true"></span>
+              <span id="engineBadge" class="prov-text">Instant Rules</span>
+            </div>
+            <div class="prov-right">
+              <a id="tosdrLink" class="tosdr-pill" target="_blank" rel="noopener noreferrer" hidden></a>
+              <button id="deepScanBtn" class="link-btn" type="button" hidden>Deep AI</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Compact Single-Strip Category Filter Rail (replaces 6 noisy boxes!) -->
+        <div id="axesStrip" class="axes-strip" role="group" aria-label="Filter by risk category"></div>
+
+        <!-- Sliding Segmented Tab Bar -->
+        <div class="tab-bar" role="tablist" aria-label="Dossier views">
+          <span id="tabThumb" class="tab-thumb" aria-hidden="true"></span>
+          <button id="tabFindings" class="tab-item is-active" role="tab" aria-selected="true" aria-controls="panelFindings" type="button">
+            <span>Clauses</span>
+            <span id="findingsCount" class="tab-badge">0</span>
+          </button>
+          <button id="tabTldr" class="tab-item" role="tab" aria-selected="false" aria-controls="panelTldr" type="button">
+            <span>Brief</span>
+          </button>
+          <button id="tabAsk" class="tab-item" role="tab" aria-selected="false" aria-controls="panelAsk" type="button">
+            <span>Ask</span>
+          </button>
+          <button id="tabHistory" class="tab-item" role="tab" aria-selected="false" aria-controls="panelHistory" type="button">
+            <span>Recent</span>
+          </button>
+        </div>
+
+        <!-- Tab 1: Clauses -->
+        <section id="panelFindings" class="tab-panel" role="tabpanel" aria-labelledby="tabFindings">
+          <div class="toolbar">
+            <div class="cmd-search">
+              <svg class="cmd-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <input id="clauseSearchInput" class="cmd-input" type="search" placeholder="Search clauses…" autocomplete="off" />
+              <kbd class="kbd" aria-hidden="true">/</kbd>
+            </div>
+
+            <div class="filter-row">
+              <div class="filter-pills" role="group" aria-label="Severity filter">
+                <button class="f-pill is-active" data-severity="all" type="button">All</button>
+                <button class="f-pill" data-severity="high" type="button"><span class="f-dot high"></span>High <span id="countHigh" class="f-num">0</span></button>
+                <button class="f-pill" data-severity="medium" type="button"><span class="f-dot med"></span>Watch <span id="countMed" class="f-num">0</span></button>
+                <button class="f-pill" data-severity="good" type="button"><span class="f-dot good"></span>Fair <span id="countGood" class="f-num">0</span></button>
+              </div>
+              <button id="densityToggleBtn" class="ghost-toggle" type="button" title="Expand or collapse all quotes (C)">Show quotes</button>
+            </div>
+          </div>
+
+          <div id="findingsList" class="clause-list"></div>
+        </section>
+
+        <!-- Tab 2: Brief -->
+        <section id="panelTldr" class="tab-panel" role="tabpanel" aria-labelledby="tabTldr" hidden>
+          <div class="surface block-card">
+            <div class="block-head">
+              <span class="micro-label">TL;DR</span>
+              <button id="copyBriefBtn" class="link-btn" type="button">Copy summary</button>
+            </div>
+            <ul id="tldrList" class="tldr-list"></ul>
+          </div>
+
+          <div class="surface block-card">
+            <div class="micro-label">Document</div>
+            <div class="facts-list">
+              <div class="fact-row"><span class="fact-k">Title</span><span id="factTitle" class="fact-v">–</span></div>
+              <div class="fact-row"><span class="fact-k">Length</span><span id="factWords" class="fact-v">–</span></div>
+              <div class="fact-row"><span class="fact-k">Engine</span><span id="factEngine" class="fact-v">–</span></div>
+              <div class="fact-row"><span class="fact-k">Source</span><a id="factSourceLink" class="fact-link" target="_blank" rel="noopener noreferrer">Open page ↗</a></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Tab 3: Ask (Dynamic Policy-Specific Questions!) -->
+        <section id="panelAsk" class="tab-panel" role="tabpanel" aria-labelledby="tabAsk" hidden>
+          <div class="surface block-card">
+            <div class="micro-label">Suggested for this policy</div>
+            <div class="ask-suggestions" id="quickQuestions"></div>
+
+            <form id="askForm" class="ask-form">
+              <label for="askInput" class="sr-only">Ask about this policy</label>
+              <input id="askInput" class="ask-input" type="text" placeholder="Ask anything about these terms…" autocomplete="off" />
+              <button id="askSubmitBtn" class="btn-primary btn-sm" type="submit">Ask</button>
+            </form>
+          </div>
+          <div id="askThread" class="ask-thread"></div>
+        </section>
+
+        <!-- Tab 4: Recent -->
+        <section id="panelHistory" class="tab-panel" role="tabpanel" aria-labelledby="tabHistory" hidden>
+          <div class="surface block-card">
+            <div class="block-head">
+              <span class="micro-label">Recently scanned</span>
+              <button id="clearHistoryBtn" class="link-btn" type="button">Clear all</button>
+            </div>
+            <div id="historyList" class="history-list"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <!-- Settings Sheet -->
+    <div id="settingsBackdrop" class="sheet-backdrop" aria-hidden="true"></div>
+    <aside id="settingsDrawer" class="settings-sheet" aria-label="Clause settings" aria-hidden="true" inert>
+      <div class="drawer-header">
+        <div>
+          <h2 class="drawer-title">Settings</h2>
+          <p class="drawer-sub">0 MB idle RAM · zero local model downloads</p>
+        </div>
+        <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="Close settings">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="drawer-body">
+        <section class="surface settings-card">
+          <div class="micro-label">Runtime</div>
+          <div class="health-row">
+            <div>
+              <div class="health-name">OpenCode CLI Bridge</div>
+              <div id="nativeHealthSub" class="health-sub">Checking…</div>
+            </div>
+            <span id="nativeHealthPill" class="status-pill">Checking</span>
+          </div>
+          <div class="health-row">
+            <div>
+              <div class="health-name">Footprint</div>
+              <div class="health-sub">Gemini Nano disabled · no disk bloat</div>
+            </div>
+            <span class="status-pill ok">0 MB idle</span>
+          </div>
+
+          <div id="bridgeSetupBox" class="setup-box" hidden>
+            <p class="setup-copy">Run once in PowerShell to link OpenCode:</p>
+            <code id="installCmdCode" class="setup-cmd"></code>
+            <div class="setup-actions">
+              <button id="copyInstallBtn" class="btn-secondary btn-sm" type="button">Copy command</button>
+              <button id="recheckBridgeBtn" class="link-btn" type="button">Re-check</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="surface settings-card">
+          <div class="micro-label">AI Engine</div>
+          <div class="field-block">
+            <label class="field-label" for="engineSelect">Mode</label>
+            <select id="engineSelect" class="field-control">
+              <option value="auto">Auto (OpenCode → Cloud API → Instant)</option>
+              <option value="opencode">OpenCode CLI (Free, 0 MB idle)</option>
+              <option value="byok">Free Cloud API (Groq / Gemini / OpenRouter)</option>
+              <option value="heuristic">Instant Offline Rules only</option>
+            </select>
+          </div>
+
+          <div id="opencodeModelGroup" class="field-block">
+            <label class="field-label" for="opencodeModelSelect">OpenCode model</label>
+            <select id="opencodeModelSelect" class="field-control">
+              <option value="opencode/deepseek-v4.1-flash-free#low">DeepSeek V4.1 Flash — Fast (#low)</option>
+              <option value="opencode/hy4-flash-free#none">HY4 Flash — Instant (#none)</option>
+              <option value="opencode/mimo-v2.6-flash-free">MiMo v2.6 Flash</option>
+              <option value="opencode/iceman-free">Iceman (Free)</option>
+              <option value="opencode/subq-savant-1.4-free">SubQ Savant 1.4</option>
+              <option value="opencode/deepseek-v4.1-flash-free">DeepSeek V4.1 Flash — Deep</option>
+            </select>
+          </div>
+
+          <div id="byokGroup" class="field-block" hidden>
+            <div class="preset-btns">
+              <button class="preset-btn" type="button" data-preset="groq">Groq (&lt;1s)</button>
+              <button class="preset-btn" type="button" data-preset="gemini">Gemini Free</button>
+              <button class="preset-btn" type="button" data-preset="openrouter">OpenRouter</button>
+            </div>
+            <label class="field-label" for="byokEndpoint">Endpoint URL</label>
+            <input id="byokEndpoint" class="field-control" type="url" placeholder="https://api.groq.com/openai/v1/chat/completions" />
+            <label class="field-label" for="byokModel">Model</label>
+            <input id="byokModel" class="field-control" type="text" placeholder="llama-3.3-70b-versatile" />
+            <label class="field-label" for="byokApiKey">API key (local only)</label>
+            <input id="byokApiKey" class="field-control" type="password" placeholder="gsk_… / AIza… / sk-or-…" />
+          </div>
+        </section>
+
+        <section class="surface settings-card">
+          <div class="micro-label">Browsing</div>
+          <label class="toggle-row">
+            <span>Floating pill on legal &amp; signup pages</span>
+            <input id="autoPillToggle" type="checkbox" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Grade badge &amp; hover card beside policy links</span>
+            <input id="applyPopupsToggle" type="checkbox" checked />
+          </label>
+          <label class="toggle-row">
+            <span>Compact clauses by default</span>
+            <input id="compactModeToggle" type="checkbox" checked />
+          </label>
+          <div id="snoozedRow" class="snoozed-row" hidden>
+            <span id="snoozedCountLabel" class="health-sub">0 snoozed sites</span>
+            <button id="clearSnoozedBtn" class="link-btn" type="button">Un-snooze all</button>
+          </div>
+          <div class="settings-actions">
+            <button id="saveSettingsBtn" class="btn-primary btn-sm" type="button">Save</button>
+            <button id="clearCacheBtn" class="btn-secondary btn-sm" type="button">Clear cache</button>
+          </div>
+          <p id="settingsSavedMsg" class="saved-msg" role="status" aria-live="polite"></p>
+        </section>
+      </div>
+    </aside>
+  </div>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>
