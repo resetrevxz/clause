@@ -32,16 +32,18 @@ flowchart TB
 
 ### 2. Service Worker (`src/background/service-worker.js`)
 - MV3 module worker that suspends automatically when idle.
-- Deduplicates in-flight policy fetches and caps downloaded body size to avoid memory spikes on giant pages.
-- Implements `PREFETCH_POLICIES` so sibling policies (`Terms`, `Privacy`, `Cookies`) are fetched and instantly graded in parallel.
+- Enforces `MESSAGE_ACCESS` sender guards on runtime messages so untrusted content scripts cannot invoke privileged actions.
+- Validates remote policy URLs with `assertSafePolicyUrl` and enforces a streaming byte cap when downloading policy bodies to avoid SSRF and memory spikes on giant pages.
+- Deduplicates in-flight policy fetches and implements `PREFETCH_POLICIES` so sibling policies (`Terms`, `Privacy`, `Cookies`) are fetched and instantly graded in parallel.
+- Uses model-aware cache keys so switching OpenCode/BYOK models never returns stale results from another model tier.
 - Enforces timeouts (30s) around Native Messaging calls so failed processes never leave the UI hanging.
 
 ### 3. Shared Analysis Modules (`src/shared/`)
-- **`heuristic-engine.js`**: Offline deterministic legal-clause scanner covering 6 risk axes. Normalizes typographic curly quotes/apostrophes (`’`, `‘`, `“`, `”`) before regex evaluation so negation guards (`don’t sell`, `never train`) work reliably while preserving original verbatim quotes.
-- **`tosdr.js`**: Queries `api.tosdr.org` for known service grades (`A`–`E`).
-- **`prompt-builder.js`**: Keeps high-signal legal paragraphs (opening + keyword-dense sections + closing) within a tight character budget and resiliently parses JSON from LLM outputs.
-- **`types.js`**: Grade/severity helpers, concise 3-line `buildBottomLine()`, and dynamic `buildSuggestedQuestions()` grounded in the domain and detected findings.
-- **`cache.js`**: Persists results in `chrome.storage.local` keyed by normalized URL + content hash, plus recent scan history and snoozed domains.
+- **`heuristic-engine.js`**: Offline deterministic legal-clause scanner covering 6 risk axes. Normalizes typographic curly quotes/apostrophes (`’`, `‘`, `“`, `”`) and applies clause-local negation/contrast splitting (`except`, `but`, `though`) so exceptions are still flagged while preserving original verbatim quotes. Includes an English-only language guard that returns `unsupportedLanguage: true`, `grade: 'N/A'`, and `score: null` for non-English documents.
+- **`tosdr.js`**: Queries `api.tosdr.org` for known service grades (`A`–`E`) with expanded multi-part ccTLD extraction and bounded TTL caching.
+- **`prompt-builder.js`**: Keeps high-signal legal paragraphs (opening + keyword-dense sections + closing) within a tight character budget, wraps text with untrusted-data framing and nonce-delimited boundaries, escapes embedded `--- BEGIN/END DOCUMENT ---` markers, provides `verifyQuotedExcerpt()`, and resiliently parses JSON from LLM outputs.
+- **`types.js`**: Grade/severity helpers (`scoreToGrade(null) === 'N/A'`), `applyHeuristicFloor()` (prevents AI outputs from dropping verified high-severity heuristic findings or scoring below the deterministic floor), concise 3-line `buildBottomLine()`, and dynamic `buildSuggestedQuestions()` grounded in the domain and detected findings.
+- **`cache.js`**: Persists results in `chrome.storage.local` keyed by normalized URL (preserving doc-selector query params while stripping tracking params/hash) + content hash + engine/model tier, plus recent scan history and snoozed domains.
 
 ### 4. On-Demand Native Host (`native-host/`)
 - Uses Chrome's standard length-prefixed JSON `stdio` Native Messaging protocol.

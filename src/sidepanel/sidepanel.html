@@ -87,7 +87,7 @@
 
           <div class="verdict-top">
             <!-- Animated Precision Score Ring -->
-            <div id="gradeRing" class="score-ring" data-grade="C" aria-hidden="true">
+            <div id="gradeRing" class="score-ring" data-grade="C" role="img" aria-label="Grade pending">
               <svg viewBox="0 0 56 56" class="ring-svg">
                 <circle class="ring-track" cx="28" cy="28" r="24" />
                 <circle id="ringArc" class="ring-arc" cx="28" cy="28" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8" />
@@ -155,12 +155,12 @@
 
             <div class="filter-row">
               <div class="filter-pills" role="group" aria-label="Severity filter">
-                <button class="f-pill is-active" data-severity="all" type="button">All</button>
-                <button class="f-pill" data-severity="high" type="button"><span class="f-dot high"></span>High <span id="countHigh" class="f-num">0</span></button>
-                <button class="f-pill" data-severity="medium" type="button"><span class="f-dot med"></span>Watch <span id="countMed" class="f-num">0</span></button>
-                <button class="f-pill" data-severity="good" type="button"><span class="f-dot good"></span>Fair <span id="countGood" class="f-num">0</span></button>
+                <button class="f-pill is-active" data-severity="all" type="button" aria-pressed="true">All</button>
+                <button class="f-pill" data-severity="high" type="button" aria-pressed="false"><span class="f-dot high"></span>High <span id="countHigh" class="f-num">0</span></button>
+                <button class="f-pill" data-severity="medium" type="button" aria-pressed="false"><span class="f-dot med"></span>Watch <span id="countMed" class="f-num">0</span></button>
+                <button class="f-pill" data-severity="good" type="button" aria-pressed="false"><span class="f-dot good"></span>Fair <span id="countGood" class="f-num">0</span></button>
               </div>
-              <button id="densityToggleBtn" class="ghost-toggle" type="button" title="Expand or collapse all quotes (C)">Show quotes</button>
+              <button id="densityToggleBtn" class="ghost-toggle" type="button" aria-pressed="false" title="Expand or collapse all quotes (C)">Show quotes</button>
             </div>
           </div>
 
@@ -199,6 +199,7 @@
               <input id="askInput" class="ask-input" type="text" placeholder="Ask anything about these terms…" autocomplete="off" />
               <button id="askSubmitBtn" class="btn-primary btn-sm" type="submit">Ask</button>
             </form>
+            <p class="ask-note">Answers are grounded in verbatim quotes from this policy.</p>
           </div>
           <div id="askThread" class="ask-thread"></div>
         </section>

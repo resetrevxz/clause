@@ -15,6 +15,70 @@ const DEFAULT_FALLBACKS = [
   'opencode/deepseek-v4.1-flash-free'
 ];
 
+const MODEL_NAME_RE = /^[a-zA-Z0-9._:/#-]{1,96}$/;
+const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
+const MAX_VERSION_BYTES = 64 * 1024;
+const ATTEMPT_TIMEOUT_MS = 24_000;
+const MIN_ROTATE_REMAINING_MS = 3_000;
+const DEFAULT_DEADLINE_MS = 60_000;
+const MIN_DEADLINE_MS = 5_000;
+const MAX_DEADLINE_MS = 90_000;
+
+function isValidModelName(model) {
+  return typeof model === 'string' && MODEL_NAME_RE.test(model);
+}
+
+function resolveDeadlineMs(rawDeadline) {
+  if (rawDeadline === undefined || rawDeadline === null || rawDeadline === '') return DEFAULT_DEADLINE_MS;
+  const n = Number(rawDeadline);
+  if (!Number.isFinite(n)) return DEFAULT_DEADLINE_MS;
+  return Math.min(MAX_DEADLINE_MS, Math.max(MIN_DEADLINE_MS, Math.trunc(n)));
+}
+
+function killProcessTree(child) {
+  return new Promise((resolve) => {
+    if (!child) {
+      resolve();
+      return;
+    }
+    if (process.platform === 'win32' && Number.isInteger(child.pid) && child.pid > 0) {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      let killer;
+      try {
+        killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+          stdio: 'ignore',
+          windowsHide: true
+        });
+      } catch {
+        try { child.kill(); } catch {}
+        finish();
+        return;
+      }
+      const fallback = setTimeout(() => {
+        try { child.kill(); } catch {}
+        finish();
+      }, 3000);
+      killer.on('error', () => {
+        clearTimeout(fallback);
+        try { child.kill(); } catch {}
+        finish();
+      });
+      killer.on('close', () => {
+        clearTimeout(fallback);
+        finish();
+      });
+      return;
+    }
+    try { child.kill('SIGKILL'); } catch {}
+    resolve();
+  });
+}
+
 function writeNativeMessage(obj) {
   const json = Buffer.from(JSON.stringify(obj), 'utf8');
   const header = Buffer.alloc(4);
@@ -81,30 +145,70 @@ function runOpencodeVersion() {
     const isWin = process.platform === 'win32';
     const cmd = isWin ? 'cmd.exe' : 'opencode';
     const args = isWin ? ['/c', 'opencode', '--version'] : ['--version'];
-    const child = spawn(cmd, args, {
-      stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
-    });
-    let out = '';
-    const timer = setTimeout(() => {
-      try { child.kill(); } catch {}
+
+    let child;
+    try {
+      child = spawn(cmd, args, {
+        stdio: ['ignore', 'pipe', 'pipe'],
+        windowsHide: true
+      });
+    } catch {
       resolve('');
+      return;
+    }
+
+    let out = '';
+    let settled = false;
+    let timer = null;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(value);
+    };
+
+    timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      killProcessTree(child).finally(() => resolve(''));
     }, 5000);
 
-    child.stdout.on('data', (d) => { out += d.toString('utf8'); });
+    child.stdout.on('data', (d) => {
+      if (settled) return;
+      const text = d.toString('utf8');
+      if (out.length + text.length > MAX_VERSION_BYTES) {
+        out = (out + text).slice(0, MAX_VERSION_BYTES);
+        return;
+      }
+      out += text;
+    });
+    child.stdout.on('error', () => {});
+    child.stderr.on('data', () => {});
+    child.stderr.on('error', () => {});
     child.on('close', () => {
-      clearTimeout(timer);
-      resolve(out.trim().split(/\r?\n/)[0] || '');
+      finish(out.trim().split(/\r?\n/)[0] || '');
     });
-    child.on('error', () => {
-      clearTimeout(timer);
-      resolve('');
-    });
+    child.on('error', () => finish(''));
   });
 }
 
-function runOpencodeOnce(prompt, model, timeoutMs = 24000) {
+function appendBounded(chunks, currentBytes, chunk, onExceeded) {
+  const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+  if (currentBytes + buf.length > MAX_OUTPUT_BYTES) {
+    onExceeded();
+    return currentBytes;
+  }
+  chunks.push(buf);
+  return currentBytes + buf.length;
+}
+
+function runOpencodeOnce(prompt, model, timeoutMs = ATTEMPT_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
+    if (!isValidModelName(model)) {
+      reject(new Error('Invalid model name'));
+      return;
+    }
+
     const isWin = process.platform === 'win32';
     const cmd = isWin ? 'cmd.exe' : 'opencode';
     const opencodeArgs = [
@@ -118,38 +222,72 @@ function runOpencodeOnce(prompt, model, timeoutMs = 24000) {
     ];
     const args = isWin ? ['/c', 'opencode', ...opencodeArgs] : opencodeArgs;
 
-    const child = spawn(cmd, args, {
-      cwd: os.tmpdir(),
-      stdio: ['pipe', 'pipe', 'pipe'],
-      windowsHide: true
-    });
+    let child;
+    try {
+      child = spawn(cmd, args, {
+        cwd: os.tmpdir(),
+        stdio: ['pipe', 'pipe', 'pipe'],
+        windowsHide: true
+      });
+    } catch (err) {
+      reject(new Error(`Failed to spawn opencode: ${err.message}`));
+      return;
+    }
 
-    let stdout = '';
-    let stderr = '';
+    const stdoutChunks = [];
+    const stderrChunks = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
     let settled = false;
+    let timer = null;
 
-    const timer = setTimeout(() => {
+    const clearTimer = () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+    };
+
+    const fail = (err) => {
       if (settled) return;
       settled = true;
-      try { child.kill(); } catch {}
-      reject(new Error(`OpenCode timed out after ${Math.round(timeoutMs / 1000)}s`));
+      clearTimer();
+      killProcessTree(child).finally(() => reject(err));
+    };
+
+    timer = setTimeout(() => {
+      const err = new Error(`OpenCode timed out after ${Math.round(timeoutMs / 1000)}s`);
+      err.timedOut = true;
+      fail(err);
     }, timeoutMs);
 
-    child.stdout.on('data', (d) => { stdout += d.toString('utf8'); });
-    child.stderr.on('data', (d) => { stderr += d.toString('utf8'); });
+    child.stdout.on('data', (d) => {
+      if (settled) return;
+      stdoutBytes = appendBounded(stdoutChunks, stdoutBytes, d, () => {
+        fail(new Error('OpenCode output exceeded 2 MB limit'));
+      });
+    });
+    child.stdout.on('error', () => {});
+
+    child.stderr.on('data', (d) => {
+      if (settled) return;
+      stderrBytes = appendBounded(stderrChunks, stderrBytes, d, () => {
+        fail(new Error('OpenCode error output exceeded 2 MB limit'));
+      });
+    });
+    child.stderr.on('error', () => {});
 
     child.on('error', (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(new Error(`Failed to spawn opencode: ${err.message}`));
+      fail(new Error(`Failed to spawn opencode: ${err.message}`));
     });
 
     child.on('close', (code) => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      clearTimer();
 
+      const stdout = Buffer.concat(stdoutChunks).toString('utf8');
+      const stderr = Buffer.concat(stderrChunks).toString('utf8');
       const lines = stdout.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
       const textParts = [];
       let rateLimited = false;
@@ -189,16 +327,34 @@ function runOpencodeOnce(prompt, model, timeoutMs = 24000) {
       reject(err);
     });
 
-    child.stdin.write(String(prompt || ''), 'utf8');
-    child.stdin.end();
+    child.stdin.on('error', () => {});
+    try {
+      child.stdin.end(String(prompt || ''), 'utf8');
+    } catch {
+      // Child may have exited before stdin write completed; close/error handlers settle.
+    }
   });
 }
 
-async function runWithRotation(prompt, primaryModel, fallbackModels) {
+async function runWithRotation(prompt, primaryModel, fallbackModels, deadlineMs) {
+  if (!isValidModelName(primaryModel)) {
+    return { ok: false, error: 'Invalid model name', rateLimited: false, retryAfterMs: 0 };
+  }
+  if (fallbackModels !== undefined && fallbackModels !== null && !Array.isArray(fallbackModels)) {
+    return { ok: false, error: 'Invalid fallbackModels', rateLimited: false, retryAfterMs: 0 };
+  }
+  const fallbacks = Array.isArray(fallbackModels) ? fallbackModels : [];
+  if (!fallbacks.every(isValidModelName)) {
+    return { ok: false, error: 'Invalid fallbackModels', rateLimited: false, retryAfterMs: 0 };
+  }
+
+  const safeDeadlineMs = resolveDeadlineMs(deadlineMs);
+  const deadlineAt = Date.now() + safeDeadlineMs;
+
   const queue = [];
   const seen = new Set();
-  for (const m of [primaryModel, ...(Array.isArray(fallbackModels) ? fallbackModels : []), ...DEFAULT_FALLBACKS]) {
-    if (m && typeof m === 'string' && !seen.has(m)) {
+  for (const m of [primaryModel, ...fallbacks, ...DEFAULT_FALLBACKS]) {
+    if (isValidModelName(m) && !seen.has(m)) {
       seen.add(m);
       queue.push(m);
     }
@@ -206,11 +362,17 @@ async function runWithRotation(prompt, primaryModel, fallbackModels) {
 
   let lastErr = null;
   let consecutiveRateLimits = 0;
+  let exhaustedDeadline = false;
 
   for (let i = 0; i < queue.length; i += 1) {
+    const remainingMs = deadlineAt - Date.now();
+    if (remainingMs < MIN_ROTATE_REMAINING_MS) {
+      exhaustedDeadline = true;
+      break;
+    }
     const model = queue[i];
     try {
-      const out = await runOpencodeOnce(prompt, model);
+      const out = await runOpencodeOnce(prompt, model, Math.min(ATTEMPT_TIMEOUT_MS, remainingMs));
       return {
         ok: true,
         text: out.text,
@@ -226,16 +388,19 @@ async function runWithRotation(prompt, primaryModel, fallbackModels) {
       } else {
         consecutiveRateLimits = 0;
       }
-      if (i < queue.length - 1) continue;
     }
   }
 
+  const timedOut = !lastErr?.rateLimited &&
+    (exhaustedDeadline || Boolean(lastErr?.timedOut) || Date.now() >= deadlineAt - MIN_ROTATE_REMAINING_MS);
   const retryMins = lastErr?.retryAfterMs ? Math.max(1, Math.round(lastErr.retryAfterMs / 60000)) : 0;
   const friendlyErr = lastErr?.rateLimited
     ? retryMins
       ? `OpenCode free limit reached (resets in ~${retryMins}m)`
       : 'OpenCode free hourly limit reached (resets shortly)'
-    : lastErr?.message || 'All OpenCode models failed';
+    : timedOut
+      ? `OpenCode request timed out after ${Math.round(safeDeadlineMs / 1000)}s`
+      : lastErr?.message || 'All OpenCode models failed';
 
   return {
     ok: false,
@@ -264,7 +429,21 @@ async function main() {
     }
 
     if (req.action === 'analyze' || req.action === 'ask') {
-      const res = await runWithRotation(req.prompt, req.model, req.fallbackModels);
+      if (!isValidModelName(req.model)) {
+        await writeNativeMessage({ ok: false, error: 'Invalid model name' });
+        process.exit(0);
+      }
+      const fallbackModels = req.fallbackModels === undefined || req.fallbackModels === null ? [] : req.fallbackModels;
+      if (!Array.isArray(fallbackModels) || fallbackModels.length > 16 || !fallbackModels.every(isValidModelName)) {
+        await writeNativeMessage({ ok: false, error: 'Invalid fallbackModels' });
+        process.exit(0);
+      }
+      if (typeof req.prompt !== 'string' || !req.prompt) {
+        await writeNativeMessage({ ok: false, error: 'Missing prompt' });
+        process.exit(0);
+      }
+      const deadlineMs = resolveDeadlineMs(req.deadlineMs);
+      const res = await runWithRotation(req.prompt, req.model, fallbackModels, deadlineMs);
       await writeNativeMessage(res);
       process.exit(0);
     }

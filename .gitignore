@@ -17,6 +17,10 @@ desktop.ini
 *.tmp
 *.bak
 
+# Build & release artifacts
+dist/
+*.zip
+
 # Local debug captures
 test-dbg*.png
 *.log

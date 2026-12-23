@@ -6,6 +6,8 @@
   const LINK_CARD_HOST_ID = 'clause-link-card-host';
   const LINK_BADGE_ATTR = 'data-clause-link-badge';
   const HIGHLIGHT_ATTR = 'data-clause-highlight';
+  const MIN_SCAN_INTERVAL_MS = 450;
+  const DOC_SELECTOR_PARAMS = new Set(['doc', 'page', 'type', 'policy', 'lang', 'section']);
 
   const LEGAL_URL_RE = /(?:^|\/|-|_)(terms|tos|terms-of-service|termsofservice|terms-of-use|termsofuse|terms-and-conditions|privacy|privacy-policy|privacypolicy|privacy-notice|candidate-privacy|applicant-privacy|legal|eula|user-agreement|cookie-policy|cookiepolicy|acceptable-use|subprocessors|dpa|billing-terms|community-guidelines)(?:$|\/|\.|_|-|\?)/i;
   const LEGAL_TITLE_RE = /\b(terms of service|terms of use|terms & conditions|terms and conditions|privacy policy|privacy notice|candidate privacy|user agreement|end user license|cookie policy|acceptable use policy|data processing)\b/i;
@@ -21,6 +23,8 @@
   let hoverCloseTimer = null;
   let hoverOpenTimer = null;
   let rescanTimer = null;
+  let rescanIdleId = null;
+  let lastScanAt = 0;
   let currentHoverAnchor = null;
   let lastPageSignalKey = '';
   let pagePreRatedCount = 0;
@@ -113,25 +117,42 @@
     return window.matchMedia?.('(prefers-color-scheme: dark)').matches || false;
   }
 
+  function normalizeLinkKey(u) {
+    const kept = [];
+    for (const [k, v] of u.searchParams.entries()) {
+      const key = k.toLowerCase();
+      if (DOC_SELECTOR_PARAMS.has(key)) kept.push([key, v]);
+    }
+    kept.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+    const base = `${u.origin}${u.pathname}`.replace(/\/+$/, '').toLowerCase();
+    return kept.length > 0 ? `${base}?${new URLSearchParams(kept).toString()}` : base;
+  }
+
   function discoverLegalLinks() {
     const anchors = Array.from(document.querySelectorAll('a[href]'));
     const seen = new Set();
     const consentLinks = [];
     const generalLinks = [];
     const anchorItems = [];
-    const currentNorm = `${location.origin}${location.pathname}`.replace(/\/+$/, '').toLowerCase();
+    let currentNorm = '';
+    try {
+      currentNorm = normalizeLinkKey(new URL(location.href));
+    } catch {
+      currentNorm = `${location.origin}${location.pathname}`.replace(/\/+$/, '').toLowerCase();
+    }
 
     for (const a of anchors) {
       if (a.closest(`#${PILL_HOST_ID}, #${LINK_CARD_HOST_ID}`)) continue;
       if (typeof a.checkVisibility === 'function' ? !a.checkVisibility() : a.offsetParent === null) continue;
 
       let href;
+      let norm;
       try {
         const u = new URL(a.href, location.href);
         if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
         u.hash = '';
         href = u.href;
-        const norm = `${u.origin}${u.pathname}`.replace(/\/+$/, '').toLowerCase();
+        norm = normalizeLinkKey(u);
         if (norm === currentNorm) continue;
       } catch {
         continue;
@@ -153,9 +174,8 @@
 
       anchorItems.push(item);
 
-      const normKey = href.replace(/\/+$/, '').toLowerCase();
-      if (seen.has(normKey)) continue;
-      seen.add(normKey);
+      if (seen.has(norm)) continue;
+      seen.add(norm);
 
       const serializable = { url: item.url, label: item.label, docType: item.docType, nearConsent };
       if (nearConsent) consentLinks.push(serializable);
@@ -255,12 +275,31 @@
       if (grade === 'D' || grade === 'F') return { bg: 'rgba(248,113,113,0.18)', fg: '#fca5a5', border: 'rgba(248,113,113,0.42)' };
       if (grade === 'C') return { bg: 'rgba(251,191,36,0.18)', fg: '#fcd34d', border: 'rgba(251,191,36,0.42)' };
       if (grade === 'A' || grade === 'B') return { bg: 'rgba(52,211,153,0.18)', fg: '#6ee7b7', border: 'rgba(52,211,153,0.42)' };
+      if (grade === 'N/A') return { bg: 'rgba(148,163,184,0.18)', fg: '#cbd5e1', border: 'rgba(148,163,184,0.42)' };
       return { bg: 'rgba(96,165,250,0.18)', fg: '#93c5fd', border: 'rgba(96,165,250,0.40)' };
     }
     if (grade === 'D' || grade === 'F') return { bg: 'rgba(239,68,68,0.12)', fg: '#dc2626', border: 'rgba(220,38,38,0.34)' };
     if (grade === 'C') return { bg: 'rgba(245,158,11,0.14)', fg: '#b45309', border: 'rgba(180,83,9,0.36)' };
     if (grade === 'A' || grade === 'B') return { bg: 'rgba(16,185,129,0.13)', fg: '#059669', border: 'rgba(5,150,105,0.34)' };
+    if (grade === 'N/A') return { bg: 'rgba(100,116,139,0.12)', fg: '#475569', border: 'rgba(71,85,105,0.32)' };
     return { bg: 'rgba(59,130,246,0.10)', fg: '#2563eb', border: 'rgba(37,99,235,0.28)' };
+  }
+
+  function formatBadgeText(grade) {
+    if (grade === 'N/A') return '§ ?';
+    return grade ? `§ ${grade}` : '§';
+  }
+
+  function formatBadgeTitle(grade) {
+    if (grade === 'N/A') return 'Not graded (non-English or unsupported policy) — hover for details';
+    return grade ? `Clause Grade ${grade} — hover for summary` : 'Hover to review fine print';
+  }
+
+  function formatEngineLabel(engine) {
+    if (engine === 'opencode') return 'OpenCode AI';
+    if (engine === 'byok') return 'BYOK AI';
+    if (engine === 'heuristic') return 'Local heuristic';
+    return engine ? String(engine) : 'Local heuristic';
   }
 
   function updateLinkBadge(url, grade) {
@@ -271,11 +310,11 @@
       if (!badge.isConnected) continue;
       alive.push(badge);
       const c = gradeColors(grade, badge.dataset.clauseDark === '1');
-      badge.textContent = grade ? `§ ${grade}` : '§';
+      badge.textContent = formatBadgeText(grade);
       badge.style.background = c.bg;
       badge.style.color = c.fg;
       badge.style.borderColor = c.border;
-      badge.title = grade ? `Clause Grade ${grade} — hover for summary` : 'Hover to review fine print';
+      badge.title = formatBadgeTitle(grade);
     }
     if (alive.length > 0) badgeByUrl.set(url, alive);
     else badgeByUrl.delete(url);
@@ -380,6 +419,7 @@
         .grade[data-grade="D"], .grade[data-grade="F"] { background: rgba(239, 68, 68, 0.12); color: #dc2626; }
         .grade[data-grade="C"] { background: rgba(245, 158, 11, 0.14); color: #b45309; }
         .grade[data-grade="A"], .grade[data-grade="B"] { background: rgba(16, 185, 129, 0.13); color: #059669; }
+        .grade[data-grade="N/A"] { background: rgba(100, 116, 139, 0.12); color: #475569; font-size: 14px; }
         .vcopy { min-width: 0; flex: 1; }
         .vscore {
           display: flex;
@@ -414,6 +454,17 @@
         .pt[data-sev="high"] .pt-mark { color: #dc2626; }
         .pt[data-sev="medium"] .pt-mark { color: #d97706; }
         .pt[data-sev="good"] .pt-mark { color: #059669; }
+        .prov {
+          margin-top: 9px;
+          padding-top: 7px;
+          border-top: 1px solid rgba(15, 23, 42, 0.06);
+          font-size: 11px;
+          line-height: 1.25;
+          color: #71717a;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
         .foot {
           display: flex;
           align-items: center;
@@ -458,6 +509,8 @@
           .grade[data-grade="D"], .grade[data-grade="F"] { background: rgba(248, 113, 113, 0.16); color: #f87171; }
           .grade[data-grade="C"] { background: rgba(251, 191, 36, 0.16); color: #fbbf24; }
           .grade[data-grade="A"], .grade[data-grade="B"] { background: rgba(52, 211, 153, 0.16); color: #34d399; }
+          .grade[data-grade="N/A"] { background: rgba(148, 163, 184, 0.18); color: #cbd5e1; }
+          .prov { border-color: rgba(255, 255, 255, 0.07); color: #a1a1aa; }
           .open-btn { background: #f4f4f5; color: #09090b; }
           .close:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
         }
@@ -523,11 +576,28 @@
     card.style.top = `${Math.round(top)}px`;
   }
 
+  function setPillHiddenForCard(hidden) {
+    const pillHost = document.getElementById(PILL_HOST_ID);
+    if (!pillHost) return;
+    if (hidden) {
+      pillHost.style.opacity = '0';
+      pillHost.style.pointerEvents = 'none';
+      pillHost.style.transform = 'translateY(6px)';
+      pillHost.style.transition = 'opacity 140ms ease, transform 160ms ease';
+    } else {
+      pillHost.style.opacity = '1';
+      pillHost.style.pointerEvents = 'auto';
+      pillHost.style.transform = '';
+      pillHost.style.transition = 'opacity 160ms ease, transform 180ms ease';
+    }
+  }
+
   function closeHoverCard() {
     if (!hoverCardShadow) return;
     const card = hoverCardShadow.querySelector('.card');
     if (card) card.classList.remove('is-open');
     currentHoverAnchor = null;
+    setPillHiddenForCard(false);
   }
 
   function scheduleHoverClose() {
@@ -550,6 +620,7 @@
       bodyHtml = `<p class="err">${escapeHtml(stateObj.error)}</p>`;
     } else if (stateObj.brief) {
       const b = stateObj.brief;
+      const isUngraded = b.grade === 'N/A';
       const tosdrHtml =
         b.tosdr && b.tosdr.grade && b.tosdr.grade !== 'N/A'
           ? `<span class="tosdr">ToS;DR ${escapeHtml(b.tosdr.grade)}</span>`
@@ -563,18 +634,30 @@
         })
         .join('');
 
+      const scoreLine = isUngraded
+        ? `<span class="denom">Not graded · Unsupported language</span>${tosdrHtml}`
+        : `<strong>${escapeHtml(b.score)}</strong><span class="denom">/100 risk · ${escapeHtml(b.gradeLabel)}</span>${tosdrHtml}`;
+
+      const headlineText = isUngraded && (!b.headline || b.headline === 'N/A')
+        ? 'This policy could not be graded automatically (for example, non-English text). Open it to review directly.'
+        : b.headline;
+
+      const provParts = [formatEngineLabel(b.engine)];
+      if (b.tosdr && b.tosdr.grade && b.tosdr.grade !== 'N/A') {
+        provParts.push(`ToS;DR ${b.tosdr.grade}`);
+      }
+      const provHtml = `<div class="prov">${escapeHtml(provParts.join(' · '))}</div>`;
+
       bodyHtml = `
         <div class="verdict">
           <div class="grade" data-grade="${escapeHtml(b.grade)}">${escapeHtml(b.grade)}</div>
           <div class="vcopy">
-            <div class="vscore">
-              <strong>${b.score}</strong><span class="denom">/100 risk · ${escapeHtml(b.gradeLabel)}</span>
-              ${tosdrHtml}
-            </div>
-            <div class="hline">${escapeHtml(b.headline)}</div>
+            <div class="vscore">${scoreLine}</div>
+            <div class="hline">${escapeHtml(headlineText)}</div>
           </div>
         </div>
-        <div class="points">${ptsHtml}</div>
+        ${ptsHtml ? `<div class="points">${ptsHtml}</div>` : ''}
+        ${provHtml}
       `;
     }
 
@@ -604,6 +687,10 @@
       linkPopupsEnabled = false;
       pillDismissedForPage = true;
       clearTimeout(rescanTimer);
+      if (rescanIdleId !== null && typeof cancelIdleCallback === 'function') {
+        cancelIdleCallback(rescanIdleId);
+        rescanIdleId = null;
+      }
       clearTimeout(hoverOpenTimer);
       clearTimeout(hoverCloseTimer);
       observer?.disconnect();
@@ -622,6 +709,7 @@
     });
 
     card.classList.add('is-open');
+    setPillHiddenForCard(true);
     positionCardBesideAnchor(card, anchorEl);
   }
 
@@ -652,8 +740,7 @@
     const toPreRate = [];
     for (const item of anchorItems) {
       const a = item.el;
-      if (!a || boundLinks.has(a)) continue;
-      boundLinks.add(a);
+      if (!a) continue;
 
       const onEnter = () => {
         if (hoverCloseTimer) clearTimeout(hoverCloseTimer);
@@ -665,8 +752,11 @@
         scheduleHoverClose();
       };
 
-      a.addEventListener('mouseenter', onEnter);
-      a.addEventListener('mouseleave', onLeave);
+      if (!boundLinks.has(a)) {
+        boundLinks.add(a);
+        a.addEventListener('mouseenter', onEnter);
+        a.addEventListener('mouseleave', onLeave);
+      }
 
       if (item.nearConsent && !a.nextElementSibling?.hasAttribute?.(LINK_BADGE_ATTR)) {
         const badge = document.createElement('button');
@@ -676,8 +766,8 @@
         badge.dataset.clauseDark = isDark ? '1' : '0';
         const cached = briefCacheByUrl.get(item.url);
         const c = gradeColors(cached?.grade, isDark);
-        badge.textContent = cached?.grade ? `§ ${cached.grade}` : '§';
-        badge.title = cached?.grade ? `Clause Grade ${cached.grade} — hover for summary` : 'Hover to review fine print';
+        badge.textContent = formatBadgeText(cached?.grade);
+        badge.title = formatBadgeTitle(cached?.grade);
         badge.style.cssText = [
           'display:inline-flex',
           'align-items:center',
@@ -846,6 +936,9 @@
     });
 
     document.documentElement.appendChild(host);
+    if (currentHoverAnchor) {
+      setPillHiddenForCard(true);
+    }
   }
 
   function clearHighlights() {
@@ -954,6 +1047,7 @@
 
   function runScanPass() {
     if (isSiteSnoozed) return;
+    lastScanAt = Date.now();
     const detection = detectPageKind();
     const signalKey = `${detection.kind}:${detection.docType}`;
     if (signalKey !== lastPageSignalKey) {
@@ -1024,6 +1118,27 @@
     return false;
   });
 
+  function scheduleScan(minDelay = MIN_SCAN_INTERVAL_MS) {
+    clearTimeout(rescanTimer);
+    if (rescanIdleId !== null && typeof cancelIdleCallback === 'function') {
+      cancelIdleCallback(rescanIdleId);
+      rescanIdleId = null;
+    }
+    const elapsed = Date.now() - lastScanAt;
+    const wait = Math.max(minDelay, MIN_SCAN_INTERVAL_MS - elapsed);
+    rescanTimer = setTimeout(() => {
+      rescanTimer = null;
+      if (typeof requestIdleCallback === 'function') {
+        rescanIdleId = requestIdleCallback(() => {
+          rescanIdleId = null;
+          runScanPass();
+        }, { timeout: 500 });
+      } else {
+        runScanPass();
+      }
+    }, wait);
+  }
+
   initDetection();
 
   // Handles BOTH route navigations AND in-place React/RNW SPA modals (e.g. Bluesky "Create account")
@@ -1035,10 +1150,10 @@
       pagePreRatedCount = 0;
       lastPageSignalKey = '';
       badgeByUrl.clear();
+      document.querySelectorAll(`[${LINK_BADGE_ATTR}]`).forEach((b) => b.remove());
       closeHoverCard();
       removePill();
-      clearTimeout(rescanTimer);
-      rescanTimer = setTimeout(runScanPass, 420);
+      scheduleScan(450);
       return;
     }
 
@@ -1067,8 +1182,7 @@
     }
 
     if (sawRelevantAddition) {
-      clearTimeout(rescanTimer);
-      rescanTimer = setTimeout(runScanPass, 380);
+      scheduleScan(MIN_SCAN_INTERVAL_MS);
     }
   });
   observer.observe(document.documentElement, { childList: true, subtree: true });

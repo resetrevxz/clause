@@ -4,12 +4,13 @@ const CACHE_KEY = 'clause_analysis_cache_v1';
 const SETTINGS_KEY = 'clause_settings_v1';
 const MAX_CACHE_ENTRIES = 40;
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const DOC_SELECTOR_PARAMS = new Set(['doc', 'page', 'type', 'policy', 'lang', 'section']);
 
 export const DEFAULT_SETTINGS = {
   autoPill: true,
   applyPopups: true,
   compactMode: true,
-  preferredEngine: 'auto', // 'auto' | 'opencode' | 'chrome-ai' | 'byok' | 'heuristic'
+  preferredEngine: 'auto', // 'auto' | 'opencode' | 'byok' | 'heuristic'
   opencodeModel: DEFAULT_OPENCODE_MODELS[0],
   byokEndpoint: 'https://openrouter.ai/api/v1/chat/completions',
   byokApiKey: '',
@@ -32,7 +33,18 @@ export function normalizeUrlKey(rawUrl) {
   try {
     const u = new URL(rawUrl);
     u.hash = '';
-    return `${u.origin}${u.pathname}`.replace(/\/+$/, '').toLowerCase();
+    const kept = [];
+    for (const [k, v] of u.searchParams.entries()) {
+      const key = k.toLowerCase();
+      if (DOC_SELECTOR_PARAMS.has(key)) {
+        kept.push([key, v]);
+      }
+    }
+    kept.sort((a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]));
+    const base = `${u.origin}${u.pathname}`.replace(/\/+$/, '').toLowerCase();
+    if (kept.length === 0) return base;
+    const qs = new URLSearchParams(kept).toString();
+    return `${base}?${qs}`;
   } catch {
     return String(rawUrl || '').toLowerCase().trim();
   }

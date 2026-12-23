@@ -18,6 +18,9 @@ const SEVERITY_ICONS = {
   good: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`
 };
 
+const SUN_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
+const MOON_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+
 const BYOK_PRESETS = {
   groq: { endpoint: 'https://api.groq.com/openai/v1/chat/completions', model: 'llama-3.3-70b-versatile' },
   gemini: { endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-2.5-flash' },
@@ -176,7 +179,13 @@ function getAdapter() {
       if (!chrome.storage?.session) return null;
       const data = await chrome.storage.session.get('clause_pending_trigger');
       const trig = data?.clause_pending_trigger;
-      if (trig && Date.now() - trig.ts < 15000 && (tabId == null || trig.tabId === tabId)) {
+      if (!trig) return null;
+      const expired = Date.now() - trig.ts >= 15000;
+      if (expired) {
+        await chrome.storage.session.remove('clause_pending_trigger');
+        return null;
+      }
+      if (tabId == null || trig.tabId === tabId) {
         await chrome.storage.session.remove('clause_pending_trigger');
         return trig;
       }
@@ -209,6 +218,85 @@ function setBanner(text, isError = false) {
 function applyTheme(theme) {
   if (theme === 'light' || theme === 'dark') document.documentElement.setAttribute('data-theme', theme);
   else document.documentElement.removeAttribute('data-theme');
+  updateThemeButtonIcon();
+}
+
+function isDarkThemeActive() {
+  const attr = document.documentElement.getAttribute('data-theme');
+  if (attr === 'dark') return true;
+  if (attr === 'light') return false;
+  return Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+}
+
+function updateThemeButtonIcon() {
+  const isDark = isDarkThemeActive();
+  els.themeBtn.innerHTML = isDark ? SUN_ICON : MOON_ICON;
+  const label = isDark ? 'Switch to light theme' : 'Switch to dark theme';
+  els.themeBtn.title = label;
+  els.themeBtn.setAttribute('aria-label', label);
+}
+
+function isUnsupportedResult(result) {
+  return Boolean(result?.unsupportedLanguage || result?.grade === 'N/A');
+}
+
+function hasDeepAiConfigured() {
+  const pref = state.settings?.preferredEngine || 'auto';
+  return pref !== 'heuristic';
+}
+
+function buildComplementaryBottomLine(result) {
+  if (isUnsupportedResult(result)) {
+    const rows = [{ severity: 'info', text: 'Instant rules only support English text.' }];
+    if (hasDeepAiConfigured()) {
+      rows.push({ severity: 'info', text: 'Run Deep AI below for a multilingual review.' });
+    }
+    return rows;
+  }
+
+  const findings = Array.isArray(result.findings) ? result.findings : [];
+  const topTwo = new Set(findings.slice(0, 2).map((f) => String(f.title || '').trim().toLowerCase()));
+  const headlineKey = String(result.headline || '').trim().toLowerCase();
+  const seen = new Set([...topTwo, headlineKey]);
+  const rows = [];
+  const add = (severity, text) => {
+    const clean = String(text || '').trim();
+    const key = clean.toLowerCase();
+    if (!clean || seen.has(key) || rows.length >= 3) return;
+    seen.add(key);
+    rows.push({ severity, text: clean });
+  };
+
+  for (const item of result.bottomLine || []) {
+    add(item.severity || 'info', item.text);
+  }
+  for (const f of findings.slice(2)) {
+    if (rows.length >= 2) break;
+    add(f.severity || 'info', f.title);
+  }
+
+  if (rows.length === 0) {
+    const highCount = result.counts?.high || 0;
+    const medCount = result.counts?.medium || 0;
+    const goodCount = result.counts?.good || 0;
+    const flaggedCats = (result.categories || [])
+      .filter((c) => c.highCount + c.mediumCount > 0)
+      .map((c) => c.shortLabel || c.label);
+
+    if (highCount > 0 || medCount > 0) {
+      const catText = flaggedCats.length > 0 ? ` in ${flaggedCats.slice(0, 3).join(', ')}` : '';
+      const totalFlags = highCount + medCount;
+      add(highCount > 0 ? 'high' : 'medium', `${totalFlags} ${totalFlags === 1 ? 'item' : 'items'} to review${catText}`);
+    }
+    if (goodCount > 0) {
+      add('good', `${goodCount} fair ${goodCount === 1 ? 'protection' : 'protections'} noted`);
+    }
+    if (rows.length === 0) {
+      add('good', 'No major red flags spotted');
+    }
+  }
+
+  return rows;
 }
 
 function setSettingsOpen(open) {
@@ -218,6 +306,7 @@ function setSettingsOpen(open) {
   els.settingsDrawer.setAttribute('aria-hidden', String(!state.settingsOpen));
   els.settingsDrawer.inert = !state.settingsOpen;
   if (state.settingsOpen) {
+    els.settingsSavedMsg.classList.remove('is-error');
     els.settingsSavedMsg.textContent = '';
     refreshHealth();
   }
@@ -260,7 +349,11 @@ function resetDossierViewState() {
   state.reviewedFindingIds.clear();
   state.hasAnimatedDossier = false;
   els.askThread.innerHTML = '';
-  document.querySelectorAll('.f-pill').forEach((b) => b.classList.toggle('is-active', b.dataset.severity === 'all'));
+  document.querySelectorAll('.f-pill').forEach((b) => {
+    const active = b.dataset.severity === 'all';
+    b.classList.toggle('is-active', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
 }
 
 async function prefetchLinkedPolicies(links, skipUrl = '') {
@@ -320,7 +413,9 @@ function renderDocSwitcher() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'doc-pill';
-    if (state.currentDoc?.url === item.url) btn.classList.add('is-active');
+    const isActive = state.currentDoc?.url === item.url;
+    if (isActive) btn.classList.add('is-active');
+    btn.setAttribute('aria-pressed', String(isActive));
 
     const pre = state.prefetchedByUrl.get(item.url);
     const grade = pre?.analysis?.grade || (state.analysis?.url === item.url ? state.analysis.grade : '');
@@ -443,22 +538,42 @@ function renderAnalysis(result, { animateEntrance = false } = {}) {
   els.domainLabel.textContent = result.domain || 'Pasted text';
 
   // Animated Precision Score Ring
-  els.gradeRing.setAttribute('data-grade', result.grade);
-  els.gradeLetter.textContent = result.grade;
-  const pct = Math.max(4, Math.min(100, result.score)) / 100;
-  els.ringArc.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - pct));
+  const isUnsupported = isUnsupportedResult(result);
+  const metaRow = els.scoreValue.parentElement;
+  metaRow?.classList.toggle('is-na', isUnsupported);
 
-  els.scoreValue.textContent = String(result.score);
-  els.gradeTag.textContent = result.gradeLabel;
-  els.gradeTag.setAttribute('data-grade', result.grade);
-  els.savedTime.textContent = `~${result.readingTimeMinutes}m saved`;
-  els.verdictHeadline.textContent = result.headline;
+  if (isUnsupported) {
+    els.gradeRing.setAttribute('data-grade', 'N/A');
+    els.gradeRing.setAttribute('aria-label', 'No grade: unsupported language');
+    els.gradeLetter.textContent = 'N/A';
+    els.ringArc.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+    els.scoreValue.textContent = '—';
+    els.gradeTag.textContent = result.gradeLabel || 'Unsupported language';
+    els.gradeTag.setAttribute('data-grade', 'N/A');
+    els.savedTime.textContent = result.readingTimeMinutes ? `~${result.readingTimeMinutes}m read` : '';
+    els.verdictHeadline.textContent = result.headline || 'Instant rules scan English policies only';
+  } else {
+    els.gradeRing.setAttribute('data-grade', result.grade);
+    els.gradeRing.setAttribute(
+      'aria-label',
+      `Grade ${result.grade}, risk score ${result.score} out of 100, ${result.gradeLabel}`
+    );
+    els.gradeLetter.textContent = result.grade;
+    const pct = Math.max(4, Math.min(100, result.score)) / 100;
+    els.ringArc.style.strokeDashoffset = String(RING_CIRCUMFERENCE * (1 - pct));
+    els.scoreValue.textContent = String(result.score);
+    els.gradeTag.textContent = result.gradeLabel;
+    els.gradeTag.setAttribute('data-grade', result.grade);
+    els.savedTime.textContent = `~${result.readingTimeMinutes}m saved`;
+    els.verdictHeadline.textContent = result.headline;
+  }
 
-  // 3-Line Ultra-Short Bottom Line
-  const bl = result.bottomLine || [];
+  // Complementary Bottom Line (avoids echoing Clause cards #1 & #2)
+  const bl = buildComplementaryBottomLine(result);
+  els.bottomLineList.hidden = bl.length === 0;
   els.bottomLineList.innerHTML = bl
     .map((item) => {
-      const sym = item.severity === 'high' ? '×' : item.severity === 'medium' ? '!' : '✓';
+      const sym = item.severity === 'high' ? '×' : item.severity === 'medium' ? '!' : item.severity === 'info' ? 'i' : '✓';
       return `<div class="bl-row" data-sev="${escapeHtml(item.severity)}"><span class="bl-icon" aria-hidden="true">${sym}</span><span>${escapeHtml(item.text)}</span></div>`;
     })
     .join('');
@@ -481,7 +596,7 @@ function renderAnalysis(result, { animateEntrance = false } = {}) {
     els.tosdrLink.hidden = true;
   }
 
-  els.deepScanBtn.hidden = prov.engine !== 'heuristic';
+  els.deepScanBtn.hidden = isUnsupported ? !hasDeepAiConfigured() : prov.engine !== 'heuristic';
 
   renderAxesStrip(result.categories);
   renderAskSuggestions(result.suggestedQuestions || []);
@@ -491,6 +606,7 @@ function renderAnalysis(result, { animateEntrance = false } = {}) {
   els.countMed.textContent = String(result.counts.medium);
   els.countGood.textContent = String(result.counts.good);
   els.densityToggleBtn.textContent = state.compactMode ? 'Show quotes' : 'Compact';
+  els.densityToggleBtn.setAttribute('aria-pressed', String(!state.compactMode));
 
   renderFindings({ animateEntrance: animateEntrance && !state.hasAnimatedDossier });
   state.hasAnimatedDossier = true;
@@ -510,7 +626,9 @@ function renderAxesStrip(categories) {
     const chip = document.createElement('button');
     chip.type = 'button';
     chip.className = 'axis-chip';
-    if (state.selectedAxis === cat.id) chip.classList.add('is-selected');
+    const isSelected = state.selectedAxis === cat.id;
+    if (isSelected) chip.classList.add('is-selected');
+    chip.setAttribute('aria-pressed', String(isSelected));
 
     chip.innerHTML = `
       ${CATEGORY_ICONS[cat.id] || ''}
@@ -559,7 +677,13 @@ function renderFindings({ animateEntrance = false } = {}) {
   if (filtered.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-msg';
-    empty.textContent = q ? `No clauses matching “${state.searchQuery.trim()}”.` : 'No clauses match this filter.';
+    if (isUnsupportedResult(state.analysis)) {
+      empty.textContent = hasDeepAiConfigured()
+        ? 'Instant offline rules only scan English policies. Click Deep AI above to analyze this document.'
+        : 'Instant offline rules only scan English policies. Configure Deep AI in Settings to analyze other languages.';
+    } else {
+      empty.textContent = q ? `No clauses matching “${state.searchQuery.trim()}”.` : 'No clauses match this filter.';
+    }
     els.findingsList.appendChild(empty);
     return;
   }
@@ -580,25 +704,25 @@ function renderFindings({ animateEntrance = false } = {}) {
     const catLabel = CATEGORY_MAP[finding.category]?.shortLabel || finding.category;
 
     card.innerHTML = `
-      <div class="clause-head" role="button" tabindex="0" aria-expanded="${String(isExpanded)}">
-        <span class="clause-badge">${SEVERITY_ICONS[finding.severity] || ''}</span>
-        <div class="clause-copy">
-          <div class="clause-title-row">
-            <h3 class="clause-title">${escapeHtml(finding.title)}</h3>
-            <span class="clause-cat">${escapeHtml(catLabel)}</span>
-          </div>
-          <p class="clause-desc">${escapeHtml(finding.explanation)}</p>
-        </div>
-        <div class="clause-tools">
-          <button type="button" class="check-btn" title="Mark reviewed" aria-label="Mark clause reviewed">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9"/><polyline points="9 12 11.2 14.2 15.5 9.8"/>
-            </svg>
-          </button>
+      <div class="clause-head">
+        <button type="button" class="clause-expand-btn" aria-expanded="${String(isExpanded)}">
+          <span class="clause-badge">${SEVERITY_ICONS[finding.severity] || ''}</span>
+          <span class="clause-copy">
+            <span class="clause-title-row">
+              <span class="clause-title">${escapeHtml(finding.title)}</span>
+              <span class="clause-cat">${escapeHtml(catLabel)}</span>
+            </span>
+            <span class="clause-desc">${escapeHtml(finding.explanation)}</span>
+          </span>
           <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="6 9 12 15 18 9"/>
           </svg>
-        </div>
+        </button>
+        <button type="button" class="check-btn" aria-pressed="${String(isReviewed)}" title="Mark reviewed" aria-label="${isReviewed ? 'Unmark clause reviewed' : 'Mark clause reviewed'}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><polyline points="9 12 11.2 14.2 15.5 9.8"/>
+          </svg>
+        </button>
       </div>
       <div class="clause-accordion">
         <div class="clause-accordion-inner">
@@ -610,35 +734,27 @@ function renderFindings({ animateEntrance = false } = {}) {
       </div>
     `;
 
-    const headEl = card.querySelector('.clause-head');
-    const toggleExpand = () => {
+    const expandBtn = card.querySelector('.clause-expand-btn');
+    expandBtn.addEventListener('click', () => {
       const nowOpen = !card.classList.contains('is-expanded');
       card.classList.toggle('is-expanded', nowOpen);
-      headEl.setAttribute('aria-expanded', String(nowOpen));
+      expandBtn.setAttribute('aria-expanded', String(nowOpen));
       if (nowOpen) state.expandedFindingIds.add(finding.id);
       else state.expandedFindingIds.delete(finding.id);
-    };
-
-    headEl.addEventListener('click', (e) => {
-      if (e.target.closest('.check-btn')) return;
-      toggleExpand();
-    });
-    headEl.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toggleExpand();
-      }
     });
 
-    card.querySelector('.check-btn').addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (state.reviewedFindingIds.has(finding.id)) {
-        state.reviewedFindingIds.delete(finding.id);
-        card.classList.remove('is-reviewed');
-      } else {
+    const checkBtn = card.querySelector('.check-btn');
+    checkBtn.addEventListener('click', () => {
+      const nowReviewed = !state.reviewedFindingIds.has(finding.id);
+      if (nowReviewed) {
         state.reviewedFindingIds.add(finding.id);
         card.classList.add('is-reviewed');
+      } else {
+        state.reviewedFindingIds.delete(finding.id);
+        card.classList.remove('is-reviewed');
       }
+      checkBtn.setAttribute('aria-pressed', String(nowReviewed));
+      checkBtn.setAttribute('aria-label', nowReviewed ? 'Unmark clause reviewed' : 'Mark clause reviewed');
     });
 
     const actions = card.querySelector('.clause-actions');
@@ -706,15 +822,18 @@ async function renderHistory() {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'history-row';
+    const scoreText = r.score == null ? 'Not graded' : `${r.score}/100`;
     row.innerHTML = `
       <span class="mini-grade" data-grade="${escapeHtml(r.grade)}">${escapeHtml(r.grade)}</span>
       <span class="history-copy">
         <span class="history-domain" style="display:block">${escapeHtml(r.domain || r.title)}</span>
-        <span class="history-sub" style="display:block">${escapeHtml(r.docType)} · ${r.score}/100 · ${escapeHtml(formatAgo(entry.savedAt))}</span>
+        <span class="history-sub" style="display:block">${escapeHtml(r.docType)} · ${escapeHtml(scoreText)} · ${escapeHtml(formatAgo(entry.savedAt))}</span>
       </span>
     `;
     row.addEventListener('click', () => {
+      state.scanSeq += 1;
       state.currentDoc = { url: r.url, domain: r.domain, title: r.title, docType: r.docType, text: '', isLiveTab: false };
+      resetDossierViewState();
       renderAnalysis(r);
       setActiveTab('findings');
     });
@@ -731,7 +850,8 @@ function formatAgo(ts) {
 }
 
 function buildClipboardSummary(r) {
-  const lines = [`${r.domain || r.title} (${r.docType}) — Grade ${r.grade} (${r.score}/100)`, r.headline, ''];
+  const scorePart = r.score == null ? 'Not graded' : `${r.score}/100`;
+  const lines = [`${r.domain || r.title} (${r.docType}) — Grade ${r.grade} (${scorePart})`, r.headline, ''];
   for (const b of r.bottomLine || []) {
     lines.push(`${b.severity === 'good' ? '✓' : '×'} ${b.text}`);
   }
@@ -827,25 +947,65 @@ async function analyzeDocument(doc, { forceRefresh = false } = {}) {
   }
 }
 
-async function fetchAndAnalyzeUrl(url, docType) {
+async function fetchAndAnalyzeUrl(url, docType, { forceRefresh = false } = {}) {
   setBanner(`Loading ${shortPolicyLabel(docType)}…`);
   const res = await adapter.sendMessage({ type: 'FETCH_POLICY_URL', url });
   if (!res?.ok || !res.doc) {
     setBanner(res?.error || 'Could not fetch linked policy.', true);
     return;
   }
-  await analyzeDocument({ ...res.doc, docType: docType || 'Legal Policy', isLiveTab: false });
+  await analyzeDocument({ ...res.doc, docType: docType || 'Legal Policy', isLiveTab: false }, { forceRefresh });
+}
+
+async function ensureCurrentDocText() {
+  if (state.currentDoc?.text) return state.currentDoc;
+  const url = state.currentDoc?.url;
+  if (!url || !/^https?:\/\//i.test(url)) return null;
+
+  const seq = state.scanSeq;
+  const res = await adapter.sendMessage({ type: 'FETCH_POLICY_URL', url }).catch((err) => ({ ok: false, error: err?.message }));
+  if (seq !== state.scanSeq) return null;
+  if (!res?.ok || !res.doc?.text) {
+    setBanner(res?.error || 'Could not fetch policy text.', true);
+    return null;
+  }
+  state.currentDoc = {
+    ...state.currentDoc,
+    ...res.doc,
+    docType: state.currentDoc.docType || res.doc.docType || 'Legal Policy',
+    isLiveTab: false
+  };
+  if (state.analysis && state.analysis.url === url) {
+    state.prefetchedByUrl.set(url, { doc: state.currentDoc, analysis: state.analysis });
+  }
+  setBanner('');
+  return state.currentDoc;
 }
 
 async function handleAskQuestion(question) {
   const q = String(question || '').trim();
-  if (!q || !state.currentDoc?.text) {
-    if (!state.currentDoc?.text) showToast('Open source page to ask custom questions');
-    return;
-  }
+  if (!q) return;
 
   const askSeq = state.scanSeq;
-  const targetDoc = state.currentDoc;
+  let targetDoc = state.currentDoc;
+
+  if (!targetDoc?.text) {
+    if (targetDoc?.url && /^https?:\/\//i.test(targetDoc.url)) {
+      els.askSubmitBtn.disabled = true;
+      setBanner(`Loading ${shortPolicyLabel(targetDoc.docType)}…`);
+      targetDoc = await ensureCurrentDocText();
+      if (askSeq !== state.scanSeq) return;
+      if (!targetDoc?.text) {
+        els.askSubmitBtn.disabled = false;
+        showToast('Could not load policy text');
+        return;
+      }
+    } else {
+      showToast('Open source page to ask custom questions');
+      return;
+    }
+  }
+
   els.askInput.value = '';
   els.askSubmitBtn.disabled = true;
 
@@ -935,7 +1095,7 @@ async function loadActiveTab() {
 }
 
 function syncSettingsUi(settings) {
-  const pref = settings.preferredEngine === 'chrome-ai' ? 'auto' : settings.preferredEngine || 'auto';
+  const pref = settings.preferredEngine || 'auto';
   els.engineSelect.value = pref;
   els.opencodeModelSelect.value = settings.opencodeModel || 'opencode/deepseek-v4.1-flash-free#low';
   els.byokEndpoint.value = settings.byokEndpoint || '';
@@ -978,17 +1138,19 @@ function wireEvents() {
 
   els.rescanBtn.addEventListener('click', () => {
     if (state.currentDoc?.text) analyzeDocument(state.currentDoc, { forceRefresh: true });
-    else loadActiveTab();
+    else if (state.currentDoc?.url && /^https?:\/\//i.test(state.currentDoc.url)) {
+      fetchAndAnalyzeUrl(state.currentDoc.url, state.currentDoc.docType, { forceRefresh: true });
+    } else loadActiveTab();
   });
 
   els.themeBtn.addEventListener('click', async () => {
-    const isDark =
-      document.documentElement.getAttribute('data-theme') === 'dark' ||
-      (!document.documentElement.getAttribute('data-theme') &&
-        window.matchMedia('(prefers-color-scheme: dark)').matches);
-    const next = isDark ? 'light' : 'dark';
+    const next = isDarkThemeActive() ? 'light' : 'dark';
     applyTheme(next);
     state.settings = (await adapter.sendMessage({ type: 'SAVE_SETTINGS', patch: { theme: next } }))?.settings || state.settings;
+  });
+
+  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (!document.documentElement.getAttribute('data-theme')) updateThemeButtonIcon();
   });
 
   els.settingsBtn.addEventListener('click', () => setSettingsOpen(true));
@@ -1023,6 +1185,7 @@ function wireEvents() {
     state.compactMode = !state.compactMode;
     state.expandedFindingIds.clear();
     els.densityToggleBtn.textContent = state.compactMode ? 'Show quotes' : 'Compact';
+    els.densityToggleBtn.setAttribute('aria-pressed', String(!state.compactMode));
     renderFindings();
   });
 
@@ -1067,21 +1230,35 @@ function wireEvents() {
       applyPopups: els.applyPopupsToggle.checked,
       compactMode: els.compactModeToggle.checked
     };
-    const res = await adapter.sendMessage({ type: 'SAVE_SETTINGS', patch });
-    if (res?.settings) {
+    els.settingsSavedMsg.classList.remove('is-error');
+    const res = await adapter
+      .sendMessage({ type: 'SAVE_SETTINGS', patch })
+      .catch((err) => ({ ok: false, error: err?.message }));
+    if (!res?.ok) {
+      els.settingsSavedMsg.classList.add('is-error');
+      els.settingsSavedMsg.textContent = res?.error || 'Could not save settings.';
+      return;
+    }
+    if (res.settings) {
       state.settings = res.settings;
       state.compactMode = state.settings.compactMode !== false;
       els.densityToggleBtn.textContent = state.compactMode ? 'Show quotes' : 'Compact';
+      els.densityToggleBtn.setAttribute('aria-pressed', String(!state.compactMode));
       renderFindings();
     }
     els.settingsSavedMsg.textContent = 'Saved.';
-    setTimeout(() => { els.settingsSavedMsg.textContent = ''; }, 2000);
+    setTimeout(() => {
+      if (!els.settingsSavedMsg.classList.contains('is-error')) els.settingsSavedMsg.textContent = '';
+    }, 2000);
   });
 
   els.clearCacheBtn.addEventListener('click', async () => {
+    els.settingsSavedMsg.classList.remove('is-error');
     await adapter.sendMessage({ type: 'CLEAR_CACHE' });
     els.settingsSavedMsg.textContent = 'Cache cleared.';
-    setTimeout(() => { els.settingsSavedMsg.textContent = ''; }, 2000);
+    setTimeout(() => {
+      if (!els.settingsSavedMsg.classList.contains('is-error')) els.settingsSavedMsg.textContent = '';
+    }, 2000);
   });
 
   els.clearHistoryBtn.addEventListener('click', async () => {
@@ -1091,7 +1268,10 @@ function wireEvents() {
   });
 
   els.deepScanBtn.addEventListener('click', () => {
-    if (state.currentDoc) analyzeDocument(state.currentDoc, { forceRefresh: true });
+    if (state.currentDoc?.text) analyzeDocument(state.currentDoc, { forceRefresh: true });
+    else if (state.currentDoc?.url && /^https?:\/\//i.test(state.currentDoc.url)) {
+      fetchAndAnalyzeUrl(state.currentDoc.url, state.currentDoc.docType, { forceRefresh: true });
+    }
   });
 
   els.tabFindings.addEventListener('click', () => setActiveTab('findings'));
@@ -1102,7 +1282,11 @@ function wireEvents() {
   document.querySelectorAll('.f-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.selectedSeverity = btn.dataset.severity;
-      document.querySelectorAll('.f-pill').forEach((b) => b.classList.toggle('is-active', b === btn));
+      document.querySelectorAll('.f-pill').forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
       renderFindings();
     });
   });

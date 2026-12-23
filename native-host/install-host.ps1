@@ -34,21 +34,73 @@ $manifestObj = [ordered]@{
 $jsonText = $manifestObj | ConvertTo-Json -Depth 4
 [System.IO.File]::WriteAllText($ManifestPath, $jsonText, (New-Object System.Text.UTF8Encoding($false)))
 
-$RegPath = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$HostName"
-New-Item -Path $RegPath -Force | Out-Null
-Set-ItemProperty -Path $RegPath -Name "(default)" -Value $ManifestPath
+# Chromium browsers read native messaging hosts from per-browser HKCU keys.
+# Chrome is always registered (existing behaviour); Edge and Brave are added
+# only when their browser settings key already exists on this machine.
+$Browsers = @(
+  @{
+    Name     = "Chrome"
+    RegPath  = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$HostName"
+    Parent   = "HKCU:\Software\Google\Chrome"
+    Always   = $true
+  },
+  @{
+    Name     = "Edge"
+    RegPath  = "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\$HostName"
+    Parent   = "HKCU:\Software\Microsoft\Edge"
+    Always   = $false
+  },
+  @{
+    Name     = "Brave"
+    RegPath  = "HKCU:\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\$HostName"
+    Parent   = "HKCU:\Software\BraveSoftware\Brave-Browser"
+    Always   = $false
+  }
+)
+
+$Registered = @()
+foreach ($Browser in $Browsers) {
+  if (-not $Browser.Always) {
+    if (-not (Test-Path -LiteralPath $Browser.Parent)) {
+      continue
+    }
+  }
+  New-Item -Path $Browser.RegPath -Force | Out-Null
+  Set-ItemProperty -Path $Browser.RegPath -Name "(default)" -Value $ManifestPath
+  $Registered += "$($Browser.Name): $($Browser.RegPath)"
+}
 
 Write-Host ""
 Write-Host "Registered Native Messaging Host (HKCU — no admin required):" -ForegroundColor Green
-Write-Host "  Registry : $RegPath"
+foreach ($Line in $Registered) {
+  Write-Host "  Registry : $Line"
+}
 Write-Host "  Manifest : $ManifestPath"
 Write-Host "  Origin   : chrome-extension://$ExtensionId/"
 Write-Host ""
 Write-Host "Running self-test (ping)..." -ForegroundColor Cyan
 
-$nodePath = (Get-Command node -ErrorAction SilentlyContinue).Source
+function Resolve-NodePath {
+  $onPath = Get-Command node -ErrorAction SilentlyContinue
+  if ($onPath -and $onPath.Source -and (Test-Path -LiteralPath $onPath.Source)) {
+    return $onPath.Source
+  }
+  $candidates = @()
+  if ($env:NVM_SYMLINK) { $candidates += (Join-Path $env:NVM_SYMLINK "node.exe") }
+  if ($env:VOLTA_HOME) { $candidates += (Join-Path $env:VOLTA_HOME "bin\node.exe") }
+  if ($env:USERPROFILE) { $candidates += (Join-Path $env:USERPROFILE "scoop\shims\node.exe") }
+  $candidates += "C:\Program Files\nodejs\node.exe"
+  foreach ($candidate in $candidates) {
+    if (Test-Path -LiteralPath $candidate) {
+      return $candidate
+    }
+  }
+  return $null
+}
+
+$nodePath = Resolve-NodePath
 if (-not $nodePath) {
-  throw "Node.js was not found on PATH."
+  throw "Node.js was not found on PATH or in common install locations."
 }
 
 $testCode = @"
@@ -76,4 +128,4 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "Self-test PASSED: $out" -ForegroundColor Green
-Write-Host "Open Clause in Chrome and click 'Re-check' in Settings. Idle RAM usage: 0 MB." -ForegroundColor Green
+Write-Host "Open Clause in Chrome, Edge, or Brave and click 'Re-check' in Settings. Idle RAM usage: 0 MB." -ForegroundColor Green

@@ -12,7 +12,8 @@ const CLAUSE_RULES = [
       /\b(?:binding|mandatory)\s+(?:individual\s+)?arbitration\b/i,
       /\bdisputes?\s+(?:will|shall|must)\s+be\s+resolved\s+(?:exclusively\s+)?(?:by|through)\s+(?:final\s+and\s+)?binding\s+arbitration\b/i,
       /\bwaive\s+(?:your|any)\s+right\s+to\s+(?:a\s+)?(?:trial\s+by\s+)?jury\b/i
-    ]
+    ],
+    negativeLookahead: /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never|not|no)\s+(?:ever\s+)?(?:require|mandate|use|force|impose|submit\s+(?:disputes\s+)?to)\s+(?:any\s+|final\s+and\s+)?(?:binding|mandatory)?\s*(?:individual\s+)?arbitration\b|\bno\s+(?:binding|mandatory)?\s*(?:individual\s+)?arbitration\b|\bnot\s+subject\s+to\s+(?:binding|mandatory)?\s*arbitration\b|\bwithout\s+(?:binding|mandatory)\s+arbitration\b/i
   },
   {
     id: 'class-action-waiver',
@@ -25,7 +26,8 @@ const CLAUSE_RULES = [
       /\bwaive\s+(?:any\s+|your\s+)?right\s+to\s+(?:participate|bring|join)\s+(?:in\s+)?(?:a\s+|any\s+)?class[\s-]*action\b/i,
       /\bindividual\s+basis\s+only\b.{0,80}\bclass\b/i,
       /\bno\s+class\s+(?:or\s+representative\s+)?actions?\b/i
-    ]
+    ],
+    negativeLookahead: /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never|not)\s+(?:ever\s+)?(?:waive|require\s+(?:you\s+)?to\s+waive|bar|prohibit|restrict)\s+(?:your\s+|any\s+)?(?:right\s+to\s+)?(?:join\s+|bring\s+|participate\s+in\s+)?(?:a\s+|any\s+)?class[\s-]*actions?\b|\bno\s+class[\s-]*action\s+waiver\b/i
   },
   {
     id: 'unilateral-changes',
@@ -47,7 +49,9 @@ const CLAUSE_RULES = [
     explanation: 'Offered "as is" with tight caps on damages if things go wrong.',
     patterns: [
       /\b(?:in\s+no\s+event|under\s+no\s+circumstances)\s+(?:shall|will)\b.{0,80}\bliab(?:le|ility)\b/i,
-      /\baggregate\s+liability\s+(?:shall|will)\s+not\s+exceed\b/i
+      /\b(?:aggregate|total)\s+liability\s+(?:shall|will)\s+not\s+exceed\b/i,
+      /\blimit(?:ed)?\s+to\s+(?:the\s+)?(?:greater\s+of\s+)?(?:the\s+amount\s+(?:you\s+)?paid|\$\d+)/i,
+      /\bprovided\s+["']?as[\s-]+is["']?\b.{0,80}\b(?:without|no)\s+warrant/i
     ]
   },
   {
@@ -58,8 +62,12 @@ const CLAUSE_RULES = [
     explanation: 'You agree to defend and pay their legal fees for claims tied to you.',
     patterns: [
       /\bagree\s+to\s+indemnify\b.{0,70}\bhold\s+harmless\b/i,
-      /\bdefend,\s*indemnify,?\s+and\s+hold\s+harmless\b/i
-    ]
+      /\bdefend,\s*indemnify,?\s+and\s+hold\s+harmless\b/i,
+      /\byou\s+(?:agree\s+to|will|shall)\s+(?:defend,?\s+)?indemnify\b/i,
+      /\bindemnify\s+(?:us|our\s+affiliates|the\s+company)\b.{0,70}\b(?:claims?|damages?|losses|liabilities|expenses)\b/i,
+      /\bhold\s+(?:us|the\s+company)\s+harmless\b/i
+    ],
+    negativeLookahead: /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|not)\s+(?:require\s+you\s+to\s+)?indemnify\b|\bwe\s+(?:will\s+|shall\s+)?indemnify\s+you\b/i
   },
   {
     id: 'arbitration-opt-out',
@@ -81,8 +89,8 @@ const CLAUSE_RULES = [
     title: 'Trains AI on your content',
     explanation: 'Your uploads, posts, or prompts can train their AI models.',
     patterns: [
-      /\b(?:train|training|improve|develop)\s+(?:our\s+|its\s+)?(?:ai|artificial\s+intelligence|machine\s+learning|foundation|generative)\s+models?\b/i,
-      /\buse\s+(?:your\s+)?(?:content|data|inputs|outputs|submissions)\s+to\s+train\b/i,
+      /\b(?:train|training|improve|develop)\s+(?:and\s+(?:train|improve|develop)\s+)?(?:our\s+|its\s+)?(?:(?:generative|foundation|large\s+language)\s+)?(?:ai|artificial\s+intelligence|machine\s+learning|ml|foundation|generative)\s+models?\b/i,
+      /\buse\s+(?:your\s+)?(?:content|data|inputs|outputs|prompts|notes|emails|messages|submissions)\s+to\s+train\b/i,
       /\bmachine\s+learning\b.{0,60}\b(?:train|improve)\b/i
     ],
     negativeLookahead: /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never|not|cannot|can't)\s+(?:ever\s+)?(?:use|train)\b.{0,60}\b(?:train|training|ai|machine\s+learning|models?)\b/i
@@ -94,7 +102,7 @@ const CLAUSE_RULES = [
     title: 'No AI training on your data',
     explanation: 'Your content is excluded from AI model training or offers an opt-out.',
     patterns: [
-      /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never)\s+(?:ever\s+)?use\s+(?:your\s+|customer\s+)?(?:content|data|inputs|prompts|files|messages)\s+to\s+train\b/i,
+      /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never)\s+(?:ever\s+)?use\s+(?:your\s+)?(?:customer\s+)?(?:(?:content|data|inputs|prompts|files|messages|notes|emails|posts|api\s+prompts)(?:\s*(?:,|or|and)\s+)?){1,4}\s*to\s+train\b/i,
       /\bopt\s*out\s+of\s+(?:ai|model)\s+training\b/i
     ]
   },
@@ -108,7 +116,7 @@ const CLAUSE_RULES = [
     explanation: 'Your personal info can be shared with ad networks or brokers.',
     patterns: [
       /\b(?:sell|rent|trade|monetize)\s+(?:your\s+)?(?:personal\s+)?(?:information|data)\b/i,
-      /\bshare\s+(?:your\s+)?(?:personal\s+)?(?:information|data)\s+with\s+(?:third[\s-]*party\s+)?(?:advertis|marketing\s+partners|data\s+brokers)\b/i,
+      /\bshare\s+(?:your\s+)?(?:personal\s+)?(?:information|data)\s+with\s+(?:third[\s-]*party\s+)?(?:advertis\w*|marketing\s+partners?|data\s+brokers?)\b/i,
       /\bcross[\s-]*context\s+behavioral\s+advertising\b/i
     ],
     negativeLookahead: /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never|not|cannot|can't)\s+(?:ever\s+)?(?:sell|rent|trade|monetize|share)\b.{0,50}\b(?:personal|information|data|advertis|broker|cross[\s-]*context)\b|\b(?:no|not)\s+(?:selling|sale)\s+of\s+(?:your\s+)?(?:personal\s+)?(?:information|data)\b/i
@@ -136,7 +144,7 @@ const CLAUSE_RULES = [
       /\bweb\s+beacons?\b.{0,80}\b(?:third[\s-]*part|advertis|track)\b/i,
       /\btrack\s+(?:your\s+)?activity\s+across\s+(?:other\s+)?(?:websites|apps|services)\b/i
     ],
-    negativeLookahead: /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never|not)\s+(?:use|track|serve|engage\s+in|show)\b.{0,55}\b(?:targeted|interest[\s-]*based|personalized|behavioral|advertising|track)\b/i
+    negativeLookahead: /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never|not)\s+(?:ever\s+)?(?:use|serve|engage\s+in|show)\b.{0,55}\b(?:targeted|interest[\s-]*based|personalized|behavioral|advertising|track)\b|\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never|not)\s+(?:ever\s+)?track\s+(?:your\s+)?activity\b/i
   },
   {
     id: 'merger-data-transfer',
@@ -156,7 +164,7 @@ const CLAUSE_RULES = [
     title: 'Does not sell your data',
     explanation: 'Explicitly promises not to sell your personal information.',
     patterns: [
-      /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never)\s+(?:ever\s+)?sell\s+(?:your\s+)?(?:personal\s+)?(?:information|data)\b/i
+      /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never)\s+(?:ever\s+)?sell(?:,?\s*(?:rent|trade|monetize|or|and)){0,6}\s+(?:your\s+)?(?:personal\s+)?(?:information|data)\b/i
     ]
   },
   {
@@ -181,8 +189,23 @@ const CLAUSE_RULES = [
     patterns: [
       /\b(?:perpetual|irrevocable)\b.{0,60}\b(?:worldwide|royalty[\s-]*free|sublicensable)\b.{0,60}\blicense\b/i,
       /\bworldwide,\s*(?:non[\s-]*exclusive,\s*)?(?:royalty[\s-]*free,\s*)?(?:perpetual|irrevocable)\b.{0,50}\blicense\b/i,
-      /\btransferable,?\s*sublicensable,?\s*royalty[\s-]*free,?\s*worldwide\s+license\b/i
+      /\btransferable,?\s*sublicensable,?\s*royalty[\s-]*free,?\s*worldwide\s+license\b/i,
+      /\b(?:royalty[\s-]*free|worldwide)\b.{0,50}\b(?:transferable|sublicensable|sub[\s-]*licensable)\b.{0,50}\blicense\b/i,
+      /\b(?:perpetual|irrevocable)\s+license\b/i
     ]
+  },
+  {
+    id: 'broad-content-license',
+    category: 'content',
+    severity: 'medium',
+    title: 'Broad license to your content',
+    explanation: 'Grants a wide license to copy, adapt, and display what you post.',
+    patterns: [
+      /\bworldwide,\s*(?:royalty[\s-]*free,\s*)?non[\s-]*exclusive\s+(?:and\s+)?(?:royalty[\s-]*free\s+)?license\s+to\s+(?:use|host|store|reproduce|modify|display|distribute)\b/i,
+      /\bnon[\s-]*exclusive,\s*worldwide,\s*royalty[\s-]*free\s+license\b/i,
+      /\blicense\s+to\s+(?:use,?\s+)?(?:host,?\s+)?(?:store,?\s+)?(?:reproduce|copy),?\s*(?:modify|adapt|create\s+derivative\s+works)\b/i
+    ],
+    skipIfRuleMatched: 'perpetual-irrevocable-license'
   },
   {
     id: 'moral-rights-waiver',
@@ -216,7 +239,8 @@ const CLAUSE_RULES = [
       /\bautomatically\s+renew(?:s|ed|ing)?\b/i,
       /\bauto[\s-]*renew(?:al|ing|s)?\b/i,
       /\brecurring\s+(?:billing|charges?|payments?)\b.{0,70}\buntil\s+(?:you\s+)?cancel\b/i
-    ]
+    ],
+    negativeLookahead: /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never|not|no)\s+(?:ever\s+)?(?:automatically\s+renew|auto[\s-]*renew|renew\s+automatically)\b|\bno\s+auto[\s-]*renew(?:al)?\b/i
   },
   {
     id: 'no-refunds',
@@ -227,7 +251,8 @@ const CLAUSE_RULES = [
     patterns: [
       /\b(?:all\s+)?(?:fees|payments|charges|purchases|subscriptions)\s+are\s+(?:final\s+and\s+)?non[\s-]*refundable\b/i,
       /\bno\s+refunds?\s+(?:or\s+credits?\s+)?(?:will\s+be\s+)?(?:provided|issued|given)\b/i
-    ]
+    ],
+    negativeLookahead: /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never|not)\s+(?:deny|refuse|withhold)\s+refunds?\b|\b(?:not|no\s+longer)\s+non[\s-]*refundable\b|\bfull\s+refunds?\s+(?:are\s+)?(?:available|provided|offered|issued)\b/i
   },
   {
     id: 'price-changes',
@@ -259,9 +284,11 @@ const CLAUSE_RULES = [
     title: 'Can ban without notice',
     explanation: 'They can suspend or delete your account anytime for any reason.',
     patterns: [
-      /\b(?:terminate|suspend)\s+(?:or\s+suspend\s+)?your\s+(?:account|access)\b.{0,80}\b(?:for\s+any\s+reason|without\s+(?:prior\s+)?notice|sole\s+discretion)\b/i,
-      /\bat\s+any\s+time,?\s+for\s+any\s+(?:or\s+no\s+)?reason\b.{0,60}\b(?:terminate|suspend)\b/i
-    ]
+      /\b(?:terminate|suspend)\s+(?:or\s+(?:suspend|terminate)\s+)?(?:your\s+)?(?:account|access)\b.{0,80}\b(?:for\s+any\s+reason|without\s+(?:prior\s+)?notice|with\s+or\s+without\s+(?:cause|notice)|sole\s+discretion)\b/i,
+      /\bat\s+any\s+time,?\s+for\s+any\s+(?:or\s+no\s+)?reason\b.{0,60}\b(?:terminate|suspend)\b/i,
+      /\b(?:may|reserve\s+the\s+right\s+to)\s+(?:suspend|terminate|disable|close)\s+(?:or\s+(?:suspend|terminate|disable|close)\s+)?(?:your\s+)?account\b.{0,90}\b(?:at\s+our\s+discretion|in\s+our\s+sole\s+discretion|without\s+liability|for\s+any\s+or\s+no\s+reason)\b/i
+    ],
+    negativeLookahead: /\b(?:do\s+not|don't|does\s+not|doesn't|will\s+not|won't|never|not)\s+(?:ever\s+)?(?:terminate|suspend|disable|close)\s+(?:your\s+)?account\s+without\s+(?:cause|notice|warning)\b/i
   },
   {
     id: 'delete-inactive-data',
@@ -270,7 +297,7 @@ const CLAUSE_RULES = [
     title: 'Purges inactive accounts',
     explanation: 'Accounts left idle for a long time may be deleted.',
     patterns: [
-      /\binactive\s+accounts?\b.{0,70}\b(?:delete|terminate|remove|purge)\b/i
+      /\binactive\s+accounts?\b.{0,70}\b(?:delet(?:e|ed|ing)|terminat(?:e|ed|ing)|remov(?:e|ed|ing)|purg(?:e|ed|ing))\b/i
     ]
   },
   {
@@ -320,21 +347,211 @@ function normalizeTypographyForMatch(text) {
     .replace(/[\u2013\u2014]/g, '-');
 }
 
+const CONTRAST_SPLIT_RE = /(?:;\s*|\b(?:but|however|except|although|though|yet|whereas)\b)/gi;
+
+const DOUBLE_NEGATION_OVERRIDE_RE = /\b(?:not|never|no)\s+(?:exempt|free|excluded|prohibited|barred|restricted|prevented|immune)\s+from\b|\b(?:not|never)\s+(?:fail|refuse|decline)\s+to\b/i;
+
+function extractClause(text, matchIndex, matchLength) {
+  const startWindow = Math.max(0, matchIndex - 200);
+  const endWindow = Math.min(text.length, matchIndex + matchLength + 220);
+  const slice = text.slice(startWindow, endWindow);
+  const localIdx = matchIndex - startWindow;
+
+  let sentStart = 0;
+  for (let i = localIdx; i > 0; i -= 1) {
+    const ch = slice[i - 1];
+    if (ch === '\n' || (/[.!?]/.test(ch) && /\s/.test(slice[i] || ' '))) {
+      sentStart = i;
+      break;
+    }
+  }
+
+  let sentEnd = slice.length;
+  for (let i = localIdx + matchLength; i < slice.length; i += 1) {
+    const ch = slice[i];
+    if (ch === '\n' || (/[.!?]/.test(ch) && (i + 1 >= slice.length || /\s/.test(slice[i + 1])))) {
+      sentEnd = ch === '\n' ? i : i + 1;
+      break;
+    }
+  }
+
+  const sentence = slice.slice(sentStart, sentEnd);
+  const offsetInSent = localIdx - sentStart;
+  const matchEndInSent = offsetInSent + matchLength;
+
+  let clauseStart = 0;
+  let clauseEnd = sentence.length;
+  CONTRAST_SPLIT_RE.lastIndex = 0;
+  let sep;
+  while ((sep = CONTRAST_SPLIT_RE.exec(sentence)) !== null) {
+    const sepStart = sep.index;
+    const sepEnd = sepStart + sep[0].length;
+    if (sepEnd <= offsetInSent) {
+      clauseStart = sepStart;
+    } else if (sepStart >= matchEndInSent) {
+      clauseEnd = sepStart;
+      break;
+    }
+  }
+
+  return sentence.slice(clauseStart, clauseEnd).replace(/\s+/g, ' ').trim();
+}
+
+const ENGLISH_STOPWORDS = new Set([
+  'the', 'and', 'of', 'to', 'in', 'that', 'for', 'with', 'is', 'are', 'we',
+  'you', 'your', 'our', 'may', 'or', 'this', 'by', 'not', 'be', 'from', 'as',
+  'will', 'can', 'if', 'have', 'any', 'shall', 'all', 'use', 'policy', 'terms'
+]);
+
+const FOREIGN_STOPWORDS = {
+  es: new Set([
+    'de', 'la', 'que', 'el', 'en', 'los', 'del', 'las', 'por', 'con', 'para',
+    'una', 'su', 'sus', 'se', 'nosotros', 'usted', 'datos', 'privacidad',
+    'términos', 'terminos', 'política', 'politica', 'servicio', 'información',
+    'informacion', 'derechos', 'pero', 'sin', 'puede', 'esta', 'este', 'son'
+  ]),
+  de: new Set([
+    'der', 'die', 'das', 'und', 'zu', 'für', 'fur', 'mit', 'von', 'auf', 'ist',
+    'nicht', 'sie', 'wir', 'ihre', 'ihrer', 'unser', 'unsere', 'oder', 'werden',
+    'daten', 'datenschutz', 'nutzungsbedingungen', 'recht', 'einer', 'einem',
+    'sich', 'auch', 'über', 'uber', 'können', 'konnen', 'bei', 'nach', 'durch'
+  ]),
+  fr: new Set([
+    'de', 'la', 'le', 'les', 'des', 'et', 'en', 'un', 'une', 'pour', 'dans',
+    'par', 'sur', 'nous', 'vous', 'vos', 'votre', 'nos', 'notre', 'qui', 'que',
+    'est', 'sont', 'pas', 'avec', 'données', 'donnees', 'confidentialité',
+    'confidentialite', 'conditions', 'utilisation', 'politique', 'droit', 'droits',
+    'peut', 'être', 'etre', 'aux', 'cette', 'ces'
+  ]),
+  pt: new Set([
+    'de', 'que', 'do', 'da', 'em', 'um', 'para', 'com', 'não', 'nao', 'uma',
+    'os', 'as', 'dos', 'das', 'se', 'por', 'mais', 'seus', 'suas', 'seu', 'sua',
+    'você', 'voce', 'nós', 'nos', 'nossos', 'dados', 'privacidade', 'termos',
+    'uso', 'política', 'politica', 'informações', 'informacoes', 'direitos',
+    'serviço', 'servico', 'também', 'tambem', 'pode'
+  ])
+};
+
+const NON_LATIN_SCRIPT_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\u0400-\u04ff\u0600-\u06ff\u0900-\u097f\u0e00-\u0e7f\u0370-\u03ff\u0590-\u05ff]/g;
+const LATIN_LETTER_RE = /[A-Za-z\u00C0-\u024F]/g;
+
+/**
+ * Zero-dependency English-only language guard.
+ * Returns null if the text looks English (or too short to judge),
+ * or a short language code ('ja', 'es', 'de', 'fr', 'pt', 'non-en') otherwise.
+ */
+function detectNonEnglishLanguage(text) {
+  const sample = String(text || '').slice(0, 6000);
+  if (!sample.trim()) return null;
+
+  const nonLatinMatches = sample.match(NON_LATIN_SCRIPT_RE) || [];
+  const latinMatches = sample.match(LATIN_LETTER_RE) || [];
+  const totalLetters = nonLatinMatches.length + latinMatches.length;
+
+  if (totalLetters >= 15) {
+    const nonLatinRatio = nonLatinMatches.length / totalLetters;
+    if (nonLatinRatio >= 0.25) {
+      if (/[\u3040-\u30ff]/.test(sample)) return 'ja';
+      if (/[\uac00-\ud7af]/.test(sample)) return 'ko';
+      if (/[\u4e00-\u9fff]/.test(sample)) return 'zh';
+      if (/[\u0400-\u04ff]/.test(sample)) return 'ru';
+      if (/[\u0600-\u06ff]/.test(sample)) return 'ar';
+      return 'non-en';
+    }
+  }
+
+  const tokens = sample
+    .toLowerCase()
+    .split(/[^a-z\u00C0-\u024F]+/)
+    .filter((w) => w.length >= 2);
+
+  if (tokens.length < 8) return null;
+
+  let enHits = 0;
+  const foreignHits = { es: 0, de: 0, fr: 0, pt: 0 };
+  for (const tok of tokens) {
+    if (ENGLISH_STOPWORDS.has(tok)) enHits += 1;
+    for (const [lang, set] of Object.entries(FOREIGN_STOPWORDS)) {
+      if (set.has(tok)) foreignHits[lang] += 1;
+    }
+  }
+
+  let bestLang = null;
+  let bestCount = 0;
+  for (const [lang, count] of Object.entries(foreignHits)) {
+    if (count > bestCount) {
+      bestCount = count;
+      bestLang = lang;
+    }
+  }
+
+  if (bestLang && bestCount >= 3 && bestCount > enHits * 1.15) {
+    return bestLang;
+  }
+
+  const accentedCount = (sample.match(/[\u00C0-\u00FF]/g) || []).length;
+  if (tokens.length >= 16 && enHits === 0 && accentedCount >= 3) {
+    return bestLang || 'non-en';
+  }
+
+  return null;
+}
+
 export function analyzeHeuristically(text, meta = {}) {
   const cleanText = String(text || '');
-  const matchText = normalizeTypographyForMatch(cleanText);
   const wordCount = countWords(cleanText);
+
+  const detectedLanguage = detectNonEnglishLanguage(cleanText);
+  if (detectedLanguage) {
+    return normalizeAnalysisResult(
+      {
+        unsupportedLanguage: true,
+        detectedLanguage,
+        grade: 'N/A',
+        score: null,
+        gradeLabel: 'Unsupported language',
+        headline: 'Non-English policy — instant rules unavailable',
+        findings: [],
+        quickTags: [{ label: 'Non-English', severity: 'medium' }],
+        tldr: [
+          'This document appears to be written in a non-English language.',
+          'Clause instant rules currently analyze English policies only.'
+        ],
+        bottomLine: [{ severity: 'medium', text: 'English-only instant rules unavailable' }],
+        suggestedQuestions: []
+      },
+      {
+        ...meta,
+        wordCount,
+        detectedLanguage,
+        engine: 'heuristic',
+        model: 'Instant Rules',
+        note: `Unsupported language detected (${detectedLanguage})`
+      }
+    );
+  }
+
+  const matchText = normalizeTypographyForMatch(cleanText);
   const findings = [];
+  const matchedIds = new Set();
 
   for (const rule of CLAUSE_RULES) {
+    if (rule.skipIfRuleMatched && matchedIds.has(rule.skipIfRuleMatched)) {
+      continue;
+    }
+
     let matchedQuote = '';
     for (const pattern of rule.patterns) {
       const flags = pattern.flags.includes('g') ? pattern.flags : `${pattern.flags}g`;
       const globalRe = new RegExp(pattern.source, flags);
       for (const match of matchText.matchAll(globalRe)) {
         const matchIdx = match.index ?? 0;
-        const normalizedSentence = extractSentence(matchText, matchIdx, match[0].length);
-        if (rule.negativeLookahead && rule.negativeLookahead.test(normalizedSentence)) {
+        const normalizedClause = extractClause(matchText, matchIdx, match[0].length);
+        if (
+          rule.negativeLookahead &&
+          rule.negativeLookahead.test(normalizedClause) &&
+          !DOUBLE_NEGATION_OVERRIDE_RE.test(normalizedClause)
+        ) {
           continue;
         }
         matchedQuote = extractSentence(cleanText, matchIdx, match[0].length);
@@ -344,6 +561,7 @@ export function analyzeHeuristically(text, meta = {}) {
     }
 
     if (matchedQuote) {
+      matchedIds.add(rule.id);
       findings.push({
         id: rule.id,
         severity: rule.severity,

@@ -83,10 +83,11 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details on the native messa
 4. Click **Load unpacked** and select the cloned `clause` folder.
 5. Click the **Clause** icon in the toolbar — or visit any Terms, Privacy, or signup page to see the inline badges and floating pill.
 
-### 2. Optional: Connect Free OpenCode CLI (Windows, 0 MB Idle RAM)
+### 2. Optional: Connect Free OpenCode CLI (0 MB Idle RAM)
 
-If you have [`opencode`](https://opencode.ai) installed locally, you can unlock full-document AI reading with zero background processes and no admin rights:
+If you have [`opencode`](https://opencode.ai) installed locally, you can unlock full-document AI reading with zero background processes and no admin/sudo rights:
 
+**Windows (PowerShell):**
 1. Open **Clause** → click the **Settings** gear icon (top right).
 2. Copy the pre-filled command (it already includes your Extension ID), or run from inside the `clause` directory:
    ```powershell
@@ -94,9 +95,18 @@ If you have [`opencode`](https://opencode.ai) installed locally, you can unlock 
    ```
 3. Click **Re-check** in Settings. It registers an HKCU registry key and runs a live `ping` self-test.
 
-To uninstall the native bridge at any time:
+To uninstall on Windows:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\native-host\uninstall-host.ps1
+```
+
+**macOS & Linux (Chrome, Chromium, Brave, Edge):**
+```bash
+sh ./native-host/install-host.sh <YOUR_32_CHAR_EXTENSION_ID>
+```
+To uninstall on macOS/Linux:
+```bash
+sh ./native-host/uninstall-host.sh
 ```
 
 ### 3. Optional: Use a Free Cloud API Key (Any OS)
@@ -114,27 +124,35 @@ Your key is stored locally in `chrome.storage.local` and sent only to the endpoi
 No build step or `npm install` is required — Clause ships as plain ES modules.
 
 ```bash
-# Run syntax checks on all JS/MJS files
+# Run syntax checks on JS/MJS files
 node --check src/background/service-worker.js
 node --check src/content/detector.js
 node --check src/sidepanel/sidepanel.js
 node --check native-host/clause-opencode-host.mjs
+node --check tests/run-tests.mjs
 
-# Run the automated test suite (offline unit checks; skips live network/bridge if absent)
+# Run the offline unit + benchmark test suite (no network or opencode CLI required)
 node tests/run-tests.mjs
+
+# Include live ToS;DR API and local OpenCode native host checks
+node tests/run-tests.mjs --live
 ```
+
+> **Note:** Instant rules currently analyze **English** legal documents only. Non-English documents return a neutral `N/A` grade instead of misleading scores.
 
 > **Note:** After editing extension files (`manifest.json`, `src/*`), click **Reload (↻)** on Clause inside `chrome://extensions` and refresh open tabs. Changes inside `native-host/` apply immediately on the next scan.
 
 ## Privacy & Permissions
 
-Clause asks for the minimum permissions needed to analyze pages you open:
+See [PRIVACY.md](PRIVACY.md) for the full privacy policy. Clause requests the following permissions:
 
-- `activeTab`, `tabs`, `scripting` — Read the active document text and highlight located quotes on click.
-- `sidePanel` — Render the persistent editorial side panel beside the webpage.
-- `storage` — Cache analysis results, preferences, reviewed checkmarks, and snoozed domains locally.
-- `nativeMessaging` — Communicate *only* with the optional local `com.clause.opencode` bridge if you install it.
-- `host_permissions` (`https://api.tosdr.org/*`, `http(s)://*/*`) — Look up ToS;DR grades, detect signup policy links, and fetch sibling policies on demand.
+- **`activeTab`** — Access the active tab's content when you interact with Clause.
+- **`tabs`** — Identify the active tab URL/title so Clause can load or switch between the right policy documents.
+- **`scripting`** — Extract policy text on demand and scroll/highlight located quotes inside the page.
+- **`sidePanel`** — Render the persistent editorial side panel beside the webpage.
+- **`storage`** — Store analysis cache, public ToS;DR grade cache, settings, and snoozed domains locally in `chrome.storage.local`.
+- **`nativeMessaging`** — Communicate *only* with the optional local `com.clause.opencode` bridge if you explicitly install it.
+- **`host_permissions` (`https://api.tosdr.org/*`, `https://*/*`, `http://*/*`)** — Look up public ToS;DR grades, detect signup policy links across websites, and fetch sibling policies (`Terms`, `Privacy`, `Cookies`) on demand.
 
 No analytics, no telemetry, no remote server owned by Clause.
 

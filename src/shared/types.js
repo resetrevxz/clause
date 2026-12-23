@@ -19,7 +19,11 @@ export const DEFAULT_OPENCODE_MODELS = [
 ];
 
 export function scoreToGrade(score) {
-  const s = clamp(Math.round(Number(score) || 0), 0, 100);
+  if (score === null || score === undefined) return 'N/A';
+  if (typeof score === 'string' && score.trim() === '') return 'N/A';
+  const numeric = Number(score);
+  if (!Number.isFinite(numeric)) return 'N/A';
+  const s = clamp(Math.round(numeric), 0, 100);
   if (s <= 18) return 'A';
   if (s <= 35) return 'B';
   if (s <= 54) return 'C';
@@ -33,6 +37,7 @@ export function gradeLabel(grade) {
     case 'B': return 'Mostly fair';
     case 'C': return 'Mixed terms';
     case 'D': return 'High concern';
+    case 'N/A': return 'Unsupported language';
     default: return 'Severe concern';
   }
 }
@@ -297,6 +302,69 @@ export function buildSuggestedQuestions(findings, domain, docType) {
 }
 
 export function normalizeAnalysisResult(raw, meta = {}) {
+  const wordCount = Number(meta.wordCount) || 0;
+
+  if (raw?.unsupportedLanguage === true || raw?.grade === 'N/A') {
+    const headline = String(raw?.headline || 'Non-English policy — instant rules unavailable').trim().slice(0, 88);
+    const tldr = Array.isArray(raw?.tldr) && raw.tldr.length > 0
+      ? raw.tldr.map((line) => String(line || '').trim()).filter(Boolean).slice(0, 3)
+      : [
+          'This document appears to be written in a non-English language.',
+          'Clause instant rules currently analyze English policies only.'
+        ];
+    const quickTags = Array.isArray(raw?.quickTags) && raw.quickTags.length > 0
+      ? raw.quickTags
+          .map((t) => ({
+            label: String(t?.label || t || '').trim().slice(0, 22),
+            severity: normalizeSeverity(t?.severity || 'medium')
+          }))
+          .filter((t) => t.label)
+          .slice(0, 4)
+      : [{ label: 'Non-English', severity: 'medium' }];
+    const bottomLine = Array.isArray(raw?.bottomLine) && raw.bottomLine.length > 0
+      ? raw.bottomLine
+          .map((b) => ({
+            severity: normalizeSeverity(b?.severity || 'medium'),
+            text: String(b?.text || b || '').trim()
+          }))
+          .filter((b) => b.text)
+          .slice(0, 3)
+      : [{ severity: 'medium', text: 'English-only instant rules unavailable' }];
+    const suggestedQuestions = Array.isArray(raw?.suggestedQuestions)
+      ? raw.suggestedQuestions.map((q) => String(q || '').trim()).filter(Boolean).slice(0, 4)
+      : [];
+
+    return {
+      url: meta.url || '',
+      domain: meta.domain || '',
+      title: meta.title || 'Legal Document',
+      docType: meta.docType || 'Policy',
+      unsupportedLanguage: true,
+      detectedLanguage: String(raw?.detectedLanguage || meta.detectedLanguage || 'non-en'),
+      score: null,
+      grade: 'N/A',
+      gradeLabel: String(raw?.gradeLabel || gradeLabel('N/A')),
+      headline,
+      quickTags,
+      bottomLine,
+      suggestedQuestions,
+      tldr,
+      wordCount,
+      readingTimeMinutes: estimateReadingMinutes(wordCount),
+      categories: computeCategoryStats([]),
+      findings: [],
+      counts: { high: 0, medium: 0, good: 0 },
+      provenance: {
+        engine: meta.engine || 'heuristic',
+        model: meta.model || 'Instant Rules',
+        analyzedAt: Date.now(),
+        cached: Boolean(meta.cached),
+        tosdr: meta.tosdr || null,
+        note: meta.note || ''
+      }
+    };
+  }
+
   const seen = new Set();
   const findings = [];
   const rawFindings = Array.isArray(raw?.findings) ? raw.findings : [];
@@ -373,7 +441,6 @@ export function normalizeAnalysisResult(raw, meta = {}) {
     : buildSuggestedQuestions(findings, meta.domain, meta.docType);
 
   const headline = String(raw?.headline || '').trim() || buildDefaultHeadline(grade, findings);
-  const wordCount = Number(meta.wordCount) || 0;
 
   return {
     url: meta.url || '',
@@ -420,4 +487,111 @@ function buildDefaultHeadline(grade, findings) {
     return 'Clean, user-friendly terms.';
   }
   return 'A few broad terms worth a look.';
+}
+
+const RULE_EQUIVALENCE_PATTERNS = {
+  'forced-arbitration': /\barbitrat/i,
+  'class-action-waiver': /\bclass[\s-]*action/i,
+  'ai-training-data': /\btrain(?:s|ing)?\b.{0,40}\b(?:ai|ml|machine\s+learning|models?)\b|\b(?:ai|model)\s+training\b/i,
+  'sell-share-data': /\b(?:sell|share|broker|monetiz|ad\s+partners?|advertising\s+partners?|targeted\s+ad)/i,
+  'biometric-location': /\b(?:biometric|voiceprint|faceprint|facial|gps|precise\s+location|geolocation)/i,
+  'perpetual-irrevocable-license': /\b(?:perpetual|irrevocable|permanent)\b.{0,40}\blicense\b/i,
+  'auto-renewal': /\bauto[\s-]*renew|automatically\s+renew|recurring\s+(?:charge|billing)/i,
+  'no-refunds': /\bno\s+refund|non[\s-]*refundable/i,
+  'terminate-without-cause': /\b(?:terminate|suspend|ban)\b.{0,60}\b(?:without\s+(?:prior\s+)?notice|any\s+reason|sole\s+discretion)/i
+};
+
+function aiCoversHeuristicFinding(aiFindings, hFinding) {
+  const hId = String(hFinding?.id || '');
+  const matchRe = RULE_EQUIVALENCE_PATTERNS[hId];
+  const hTitle = String(hFinding?.title || '').toLowerCase();
+
+  for (const af of aiFindings) {
+    if (af.severity !== 'high' && af.severity !== 'medium') continue;
+    if (hId && af.id === hId) return true;
+    const text = `${af.id || ''} ${af.title || ''} ${af.explanation || ''} ${af.quote || ''}`.toLowerCase();
+    if (matchRe && matchRe.test(text) && af.severity === 'high') {
+      return true;
+    }
+    if (af.category === hFinding.category && hTitle && text.includes(hTitle)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Prevents an AI analysis from dropping verified high-severity deterministic
+ * findings or scoring the document below the heuristic safety floor.
+ */
+export function applyHeuristicFloor(aiResult, heuristicResult) {
+  if (!heuristicResult) return aiResult;
+  if (!aiResult) return heuristicResult;
+  if (heuristicResult.unsupportedLanguage === true) return aiResult;
+  if (aiResult.unsupportedLanguage === true || aiResult.grade === 'N/A') {
+    return {
+      ...heuristicResult,
+      provenance: {
+        ...(heuristicResult.provenance || {}),
+        floorApplied: true,
+        floorReason: 'ignored-ai-unsupported-language'
+      }
+    };
+  }
+
+  const aiFindings = Array.isArray(aiResult.findings) ? [...aiResult.findings] : [];
+  const heuristicHighs = (Array.isArray(heuristicResult.findings) ? heuristicResult.findings : [])
+    .filter((f) => f && f.severity === 'high');
+
+  const injected = [];
+  for (const hf of heuristicHighs) {
+    if (!aiCoversHeuristicFinding(aiFindings, hf)) {
+      injected.push({
+        ...hf,
+        source: hf.source || 'heuristic'
+      });
+    }
+  }
+
+  const floorScore = typeof heuristicResult.score === 'number' && Number.isFinite(heuristicResult.score)
+    ? clamp(Math.round(heuristicResult.score), 0, 100)
+    : null;
+  const aiScore = typeof aiResult.score === 'number' && Number.isFinite(aiResult.score)
+    ? clamp(Math.round(aiResult.score), 0, 100)
+    : null;
+
+  const scoreRaised = floorScore !== null && (aiScore === null || aiScore < floorScore);
+  if (injected.length === 0 && !scoreRaised) {
+    return aiResult;
+  }
+
+  const mergedFindings = [...aiFindings, ...injected]
+    .sort((a, b) => (SEVERITY_RANK[a.severity] ?? 9) - (SEVERITY_RANK[b.severity] ?? 9));
+
+  const score = scoreRaised ? floorScore : aiScore;
+  const grade = scoreToGrade(score);
+  const categories = computeCategoryStats(mergedFindings);
+
+  return {
+    ...aiResult,
+    score,
+    grade,
+    gradeLabel: gradeLabel(grade),
+    categories,
+    findings: mergedFindings,
+    counts: {
+      high: mergedFindings.filter((f) => f.severity === 'high').length,
+      medium: mergedFindings.filter((f) => f.severity === 'medium').length,
+      good: mergedFindings.filter((f) => f.severity === 'good').length
+    },
+    quickTags: buildQuickTags(mergedFindings),
+    bottomLine: buildBottomLine(mergedFindings),
+    provenance: {
+      ...(aiResult.provenance || {}),
+      floorApplied: true,
+      floorInjectedCount: injected.length,
+      floorPreviousScore: aiScore,
+      floorAppliedScore: score
+    }
+  };
 }

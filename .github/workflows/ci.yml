@@ -17,46 +17,58 @@ jobs:
 
       - name: Check JavaScript syntax
         run: |
-          for file in \
-            src/background/service-worker.js \
-            src/content/detector.js \
-            src/shared/cache.js \
-            src/shared/heuristic-engine.js \
-            src/shared/prompt-builder.js \
-            src/shared/tosdr.js \
-            src/shared/types.js \
-            src/sidepanel/sidepanel.js \
-            native-host/clause-opencode-host.mjs \
-            tests/run-tests.mjs; do
+          find src native-host tests -type f \( -name '*.js' -o -name '*.mjs' \) | sort | while IFS= read -r file; do
+            echo "Checking $file"
             node --check "$file"
           done
 
       - name: Validate manifest.json
-        run: node -e "JSON.parse(require('fs').readFileSync('manifest.json','utf8')); console.log('manifest.json valid')"
+        run: |
+          node -e "
+            const fs = require('node:fs');
+            const assert = require('node:assert/strict');
+            const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
+            assert.equal(manifest.manifest_version, 3, 'Expected manifest_version === 3');
+            for (const p of Object.values(manifest.icons || {})) {
+              assert.ok(fs.existsSync(p), 'Missing icon file: ' + p);
+            }
+            console.log('manifest.json valid (v' + manifest.version + ', MV3)');
+          "
 
       - name: Run unit tests
+        run: node tests/run-tests.mjs
+
+  powershell-syntax:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: AST-parse PowerShell scripts (5.1)
+        shell: powershell
         run: |
-          node --input-type=module -e "
-            import assert from 'node:assert/strict';
-            import fs from 'node:fs';
-            import { analyzeHeuristically } from './src/shared/heuristic-engine.js';
-            import { buildBottomLine, buildSuggestedQuestions } from './src/shared/types.js';
-            import { preparePolicyText, extractJsonObject } from './src/shared/prompt-builder.js';
-
-            const manifest = JSON.parse(fs.readFileSync('manifest.json', 'utf8'));
-            assert.equal(manifest.manifest_version, 3);
-            for (const p of Object.values(manifest.icons)) assert.ok(fs.existsSync(p), p);
-
-            const negated = analyzeHeuristically('We don\u2019t sell your personal information. You may request deletion at any time.', { domain: 'example.com', docType: 'Privacy Policy' });
-            assert.equal(negated.findings.some((f) => f.severity === 'high' && /sell/i.test(f.title)), false);
-            assert.equal(negated.findings.some((f) => f.severity === 'good' && /not sell/i.test(f.title)), true);
-
-            const hostile = analyzeHeuristically('You grant us a perpetual, irrevocable license to train our AI models. Disputes are resolved by binding arbitration. You may opt out within 30 days. Subscriptions renew automatically.', { domain: 'exampleapp.com', docType: 'Terms of Service' });
-            const bl = buildBottomLine(hostile.findings);
-            const qs = buildSuggestedQuestions(hostile.findings, 'exampleapp.com', 'Terms of Service');
-            assert.ok(bl.length >= 2 && bl.length <= 3);
-            assert.ok(qs.length >= 3);
-            assert.ok(preparePolicyText('A'.repeat(40000), 12000).length <= 12500);
-            assert.deepEqual(extractJsonObject('\`\`\`json\n{\"ok\":true}\n\`\`\`'), { ok: true });
-            console.log('CI unit checks passed');
-          "
+          $ErrorActionPreference = 'Stop'
+          $files = @()
+          foreach ($dir in @('native-host', 'scripts')) {
+            if (Test-Path $dir) {
+              $files += Get-ChildItem -Path $dir -Filter '*.ps1' -File
+            }
+          }
+          if ($files.Count -eq 0) {
+            throw 'No .ps1 files found to parse.'
+          }
+          $failed = $false
+          foreach ($file in $files) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors) | Out-Null
+            if ($errors -and $errors.Count -gt 0) {
+              $failed = $true
+              Write-Host "::error file=$($file.FullName)::AST parse failed with $($errors.Count) error(s)"
+              foreach ($err in $errors) {
+                Write-Host "  Line $($err.Extent.StartLineNumber): $($err.Message)"
+              }
+            } else {
+              Write-Host "OK: $($file.FullName)"
+            }
+          }
+          if ($failed) { exit 1 }

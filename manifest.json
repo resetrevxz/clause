@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Clause — Fine Print Reader",
   "short_name": "Clause",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Reads Terms of Service, Privacy Policies, and signup fine print with concern stats, verbatim quote highlighting, and zero idle RAM.",
   "icons": {
     "16": "icons/icon16.png",

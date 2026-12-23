@@ -3,13 +3,19 @@ $ErrorActionPreference = "Stop"
 $HostName = "com.clause.opencode"
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ManifestPath = Join-Path $ScriptDir "$HostName.json"
-$RegPath = "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$HostName"
+$RegPaths = @(
+  "HKCU:\Software\Google\Chrome\NativeMessagingHosts\$HostName",
+  "HKCU:\Software\Microsoft\Edge\NativeMessagingHosts\$HostName",
+  "HKCU:\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\$HostName"
+)
 
-if (Test-Path $RegPath) {
-  Remove-Item -Path $RegPath -Recurse -Force
-  Write-Host "Removed registry key: $RegPath" -ForegroundColor Green
-} else {
-  Write-Host "Registry key not found: $RegPath" -ForegroundColor Yellow
+foreach ($RegPath in $RegPaths) {
+  if (Test-Path $RegPath) {
+    Remove-Item -Path $RegPath -Recurse -Force
+    Write-Host "Removed registry key: $RegPath" -ForegroundColor Green
+  } else {
+    Write-Host "Registry key not found: $RegPath" -ForegroundColor Yellow
+  }
 }
 
 if (Test-Path $ManifestPath) {
