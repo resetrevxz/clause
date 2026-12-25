@@ -2,6 +2,22 @@
 
 All notable changes to Clause are documented in this file.
 
+## [1.2.0] - 2026-12-23
+
+UI 2.0 redesign ("Editorial Legal Instrument"), critical MV3 UX bug fixes, and compact in-page surfaces.
+
+### Fixed
+- **Side panel trigger (`OPEN_SIDEPANEL`)**: `src/background/service-worker.js` now calls `chrome.sidePanel.open({ tabId })` synchronously before writing `clause_pending_trigger` to `chrome.storage.session` (with `windowId` fallback), preserving Chrome MV3's user-gesture token so clicking the corner chip or hover-card `Open →` reliably opens the Side Panel.
+- **Auto-load Terms on any website**: `sidepanel.js` automatically loads the highest-priority detected policy (`Terms of Service` → `Privacy Policy` → first link) instead of showing an empty "Scan this page" screen, warming sibling policies in parallel and offering `Retry` / `Scan this page` / `Paste text` on fetch errors.
+- **Live tab refresh without closing Clause**: Tracks `lastTabId`/`lastTabUrl` independently from the fetched policy URL, retains `activeTabId` on restricted tabs, and reacts to `tabs.onActivated`, `tabs.onUpdated`, `windows.onFocusChanged`, and `storage.session.onChanged`.
+- **Reliable footer/legal link discovery**: `detector.js` replaces strict `offsetParent`/`checkVisibility` checks with computed visibility checks so links inside fixed or `content-visibility: auto` footers are discovered reliably.
+
+### Changed
+- **Editorial Side Panel UI 2.0**: Flattened clauses, brief, ask, history, and settings into hairline-divided ledger rows on `--bg` (only `#verdictCard` elevates); moved `.axes-strip` inside `#panelFindings` as a single-line masked scroll rail; moved `#askForm` above suggested prompts; hid `.verdict-foot` on secondary tabs; pinned a sticky `.drawer-footer` in Settings with `32×18` pill switches; AA-safe OKLCH contrast (`--med` light, `--ink-3` dark, `--accent-line`); strict 5-tier type scale (`11px` floor); editorial upright quotes with `§` mark and provenance chip (`Instant rule` / `AI · verify quote`).
+- **Calibrated trust copy**: `"concern"` score label (not `"risk"`), `"~Xm read"` (not `"saved"`), `"No grade"` for unsupported languages (deduplicated single verdict + `Deep AI` option), and distinct `ToS;DR` community grade pill.
+- **Compact, Shadow-DOM in-page surfaces (`detector.js`)**: Inline `§` badges isolated inside Shadow DOM (`16px` tall); preview card shrunk from `316px` to `248px` matching site surface polarity (`data-theme`), with `260ms`/`180ms` hover intent, `280ms` safe-corridor close, origin-aware transform, and `24px` scroll tolerance; corner chip shrunk to a quiet single-row `28px` micro-chip; WAAPI click-to-locate highlight pulse.
+- **Motion & keyboard-first nav**: Unified `90ms–280ms` tokens with `prefers-reduced-motion`, `0ms` keyboard tab snap (`data-nav="kb"`), instant ring on cached policy switches, SVG check draw-in, focus-trapped Settings drawer, `Cmd+K`/`Ctrl+K`/`/` search, `j`/`k` roving clause focus, `Enter`/`Space` expand, `l` locate, `x` mark reviewed, and layered `Esc`.
+
 ## [1.1.0] - 2026-12-23
 
 Hardening, accuracy, offline benchmark, UI/a11y polish, and release packaging update.

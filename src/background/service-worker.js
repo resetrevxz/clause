@@ -924,6 +924,69 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   const fromExtension = isTrustedExtensionSender(sender);
 
+  // Must invoke chrome.sidePanel.open() synchronously BEFORE any await so
+  // Chrome MV3 preserves the originating content-script user gesture token.
+  if (type === 'OPEN_SIDEPANEL') {
+    let tabId;
+    let mode;
+    let targetUrl;
+    try {
+      tabId = sender.tab?.id;
+      if (!Number.isInteger(tabId)) {
+        sendResponse({ ok: false, error: 'No tab id' });
+        return false;
+      }
+      mode = message.mode === undefined || message.mode === '' ? 'page' : message.mode;
+      if (mode !== 'page' && mode !== 'consent') {
+        throw new Error('Invalid side panel mode');
+      }
+      targetUrl = readBoundedString(message.targetUrl, 'targetUrl', 2048, { fallback: '' });
+      if (targetUrl) assertSafePolicyUrl(targetUrl);
+    } catch (err) {
+      sendResponse({ ok: false, error: err?.message || 'Invalid side panel request' });
+      return false;
+    }
+
+    let openPromise;
+    try {
+      openPromise = chrome.sidePanel.open({ tabId });
+    } catch (err) {
+      openPromise = Promise.reject(err);
+    }
+
+    if (chrome.storage?.session) {
+      Promise.resolve(
+        chrome.storage.session.set({
+          clause_pending_trigger: {
+            tabId,
+            targetUrl,
+            mode,
+            ts: Date.now()
+          }
+        })
+      ).catch(() => {});
+    }
+
+    Promise.resolve(openPromise)
+      .then(() => sendResponse({ ok: true }))
+      .catch((err) => {
+        const windowId = sender.tab?.windowId;
+        if (Number.isInteger(windowId)) {
+          Promise.resolve(chrome.sidePanel.open({ windowId }))
+            .then(() => sendResponse({ ok: true }))
+            .catch((fallbackErr) => {
+              sendResponse({
+                ok: false,
+                error: fallbackErr?.message || err?.message || 'Could not open side panel'
+              });
+            });
+          return;
+        }
+        sendResponse({ ok: false, error: err?.message || 'Could not open side panel' });
+      });
+    return true;
+  }
+
   (async () => {
     switch (type) {
       case 'PAGE_SIGNAL': {
@@ -939,37 +1002,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           }
         }
         sendResponse({ ok: true });
-        return;
-      }
-
-      case 'OPEN_SIDEPANEL': {
-        const tabId = sender.tab?.id;
-        if (!Number.isInteger(tabId)) {
-          sendResponse({ ok: false, error: 'No tab id' });
-          return;
-        }
-        const mode = message.mode === undefined || message.mode === '' ? 'page' : message.mode;
-        if (mode !== 'page' && mode !== 'consent') {
-          throw new Error('Invalid side panel mode');
-        }
-        const targetUrl = readBoundedString(message.targetUrl, 'targetUrl', 2048, { fallback: '' });
-        if (targetUrl) assertSafePolicyUrl(targetUrl);
-        if (chrome.storage?.session) {
-          await chrome.storage.session.set({
-            clause_pending_trigger: {
-              tabId,
-              targetUrl,
-              mode,
-              ts: Date.now()
-            }
-          });
-        }
-        try {
-          await chrome.sidePanel.open({ tabId });
-          sendResponse({ ok: true });
-        } catch (err) {
-          sendResponse({ ok: false, error: err.message });
-        }
         return;
       }
 

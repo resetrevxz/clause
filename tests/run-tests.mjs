@@ -145,10 +145,10 @@ async function run() {
     console.log(`  PASS  ${name}`);
   }
 
-  // 1. Manifest V3 & version 1.1.0 integrity
+  // 1. Manifest V3 & version 1.2.0 integrity
   const manifest = JSON.parse(fs.readFileSync(path.join(rootDir, 'manifest.json'), 'utf8'));
   assert.equal(manifest.manifest_version, 3);
-  assert.equal(manifest.version, '1.1.0', `Expected manifest version 1.1.0, got ${manifest.version}`);
+  assert.equal(manifest.version, '1.2.0', `Expected manifest version 1.2.0, got ${manifest.version}`);
   for (const iconPath of Object.values(manifest.icons)) {
     assert.ok(fs.existsSync(path.join(rootDir, iconPath)), `Missing icon: ${iconPath}`);
   }
@@ -159,7 +159,7 @@ async function run() {
       assert.ok(fs.existsSync(path.join(rootDir, jsFile)), `Missing content script: ${jsFile}`);
     }
   }
-  ok('Manifest V3 v1.1.0 & referenced files exist');
+  ok('Manifest V3 v1.2.0 & referenced files exist');
 
   // 2. Heuristic engine on hostile ToS
   const hostile = analyzeHeuristically(SAMPLE_HOSTILE_TOS, {
@@ -320,7 +320,11 @@ async function run() {
   assert.ok(floored.score >= hostile.score, `Expected floored score >= ${hostile.score}, got ${floored.score}`);
   assert.ok(floored.provenance.floorApplied === true, 'Expected floorApplied metadata');
   assert.ok(floored.findings.some((f) => f.id === 'forced-arbitration'), 'Expected high-severity heuristic finding to be preserved');
-  ok(`types.js scoreToGrade(null)==='N/A' & applyHeuristicFloor (ai=${weakAi.score} -> floored=${floored.score})`);
+
+  const spoofedNa = applyHeuristicFloor({ unsupportedLanguage: true, grade: 'N/A', score: null, findings: [] }, hostile);
+  assert.notEqual(spoofedNa.grade, 'N/A', 'AI spoofed unsupportedLanguage must not override English heuristic result');
+  assert.ok(spoofedNa.score >= hostile.score, 'Expected spoofed N/A to retain heuristic score floor');
+  ok(`types.js scoreToGrade(null)==='N/A' & applyHeuristicFloor (ai=${weakAi.score} -> floored=${floored.score}, spoof blocked)`);
 
   // 10. cache.js: normalizeUrlKey preserves doc-selector query params while stripping tracking/hash
   const privacyKey = normalizeUrlKey('https://Example.com/legal/?doc=privacy&utm_source=twitter&fbclid=abc#section-2');
@@ -336,6 +340,79 @@ async function run() {
   assert.equal(extractRegistrableDomain('privacy.shop.co.za'), 'shop.co.za');
   assert.equal(extractRegistrableDomain('terms.app.com.mx'), 'app.com.mx');
   ok('tosdr.js extractRegistrableDomain (co.za, com.mx, co.uk, discord.com)');
+
+  // 12. Side panel UI 2.0 DOM structure, ID parity, and a11y checks
+  const html = fs.readFileSync(path.join(rootDir, 'src', 'sidepanel', 'sidepanel.html'), 'utf8');
+  const spJs = fs.readFileSync(path.join(rootDir, 'src', 'sidepanel', 'sidepanel.js'), 'utf8');
+  const htmlIds = new Set(Array.from(html.matchAll(/\bid="([^"]+)"/g), (m) => m[1]));
+  const jsIds = Array.from(spJs.matchAll(/getElementById\('([^']+)'\)/g), (m) => m[1]);
+  const missingIds = jsIds.filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missingIds, [], `Missing DOM IDs in sidepanel.html: ${missingIds.join(', ')}`);
+  assert.equal(/role="button"/i.test(spJs), false, 'sidepanel.js must not nest interactive buttons inside role="button"');
+  assert.equal(/role="button"/i.test(html), false, 'sidepanel.html must not use role="button"');
+
+  const panelFindingsIdx = html.indexOf('id="panelFindings"');
+  const axesStripIdx = html.indexOf('id="axesStrip"');
+  const panelTldrIdx = html.indexOf('id="panelTldr"');
+  assert.ok(panelFindingsIdx > 0 && axesStripIdx > panelFindingsIdx && axesStripIdx < panelTldrIdx, '#axesStrip must sit inside #panelFindings');
+
+  const askFormIdx = html.indexOf('id="askForm"');
+  const quickQIdx = html.indexOf('id="quickQuestions"');
+  assert.ok(askFormIdx > 0 && quickQIdx > askFormIdx, '#askForm must appear before #quickQuestions');
+  assert.ok(html.includes('class="drawer-footer"'), 'Settings drawer must have sticky .drawer-footer');
+  ok(`Side panel UI 2.0 DOM parity (${jsIds.length} IDs, 0 role="button", layout order verified)`);
+
+  // 13. service-worker.js calls chrome.sidePanel.open synchronously BEFORE storage.session.set resolves
+  let swListener = null;
+  const callOrder = [];
+  const prevChrome = globalThis.chrome;
+  globalThis.chrome = {
+    runtime: {
+      id: 'abcdefghijklmnopabcdefghijklmnop',
+      onMessage: { addListener: (fn) => { swListener = fn; } }
+    },
+    sidePanel: {
+      setPanelBehavior: () => Promise.resolve(),
+      open: (opts) => {
+        callOrder.push(`open:${opts.tabId ?? opts.windowId}`);
+        return Promise.resolve();
+      }
+    },
+    storage: {
+      local: { setAccessLevel: () => Promise.resolve() },
+      session: {
+        setAccessLevel: () => Promise.resolve(),
+        set: () => {
+          callOrder.push('session.set');
+          return new Promise(() => {}); // Intentionally unresolved to prove open() does not await it
+        }
+      }
+    }
+  };
+  try {
+    await import(`../src/background/service-worker.js?t=${Date.now()}`);
+    assert.equal(typeof swListener, 'function', 'Service worker must register onMessage listener');
+    const resp = await new Promise((resolve) => {
+      const keepAlive = swListener(
+        { type: 'OPEN_SIDEPANEL', mode: 'consent', targetUrl: 'https://example.com/terms' },
+        { id: 'abcdefghijklmnopabcdefghijklmnop', tab: { id: 42, windowId: 7, url: 'https://example.com/' } },
+        resolve
+      );
+      assert.equal(keepAlive, true, 'OPEN_SIDEPANEL must return true for async sendResponse');
+      assert.equal(callOrder[0], 'open:42', `chrome.sidePanel.open must run synchronously before awaiting storage (got: ${callOrder.join(', ')})`);
+    });
+    assert.equal(resp.ok, true);
+  } finally {
+    globalThis.chrome = prevChrome;
+  }
+  ok('service-worker.js OPEN_SIDEPANEL preserves user gesture (open() before session.set)');
+
+  // 14. detector.js compact card width & Shadow-DOM inline badge check
+  const detectorSrc = fs.readFileSync(path.join(rootDir, 'src', 'content', 'detector.js'), 'utf8');
+  const cardWidthMatch = detectorSrc.match(/const\s+CARD_WIDTH\s*=\s*(\d+)/);
+  assert.ok(cardWidthMatch && Number(cardWidthMatch[1]) <= 260, `Expected compact CARD_WIDTH <= 260, got ${cardWidthMatch?.[1]}`);
+  assert.ok(/createBadgeHost[\s\S]{0,400}attachShadow\(\{\s*mode:\s*'open'\s*\}\)/.test(detectorSrc), 'Inline § badges must be Shadow-DOM isolated');
+  ok(`detector.js compact hover card (${cardWidthMatch[1]}px) & Shadow-DOM inline badges`);
 
   // Live tests (gated behind --live)
   if (!LIVE_MODE) {

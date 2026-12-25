@@ -1,21 +1,26 @@
 import { CATEGORY_MAP } from '../shared/types.js';
 import { answerHeuristically } from '../shared/heuristic-engine.js';
 
-const RING_CIRCUMFERENCE = 2 * Math.PI * 24;
+const RING_CIRCUMFERENCE = 2 * Math.PI * 20;
 
-const CATEGORY_ICONS = {
-  privacy: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
-  ai: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10.7l-5 3.6L16.9 20 12 16.4 7.1 20 9 14.3 4 10.7l6.1-1.9L12 3z"/></svg>`,
-  legal: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M3 14l2-7 2 7a2 2 0 0 1-4 0z"/><path d="M17 14l2-7 2 7a2 2 0 0 1-4 0z"/></svg>`,
-  billing: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>`,
-  content: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,
-  account: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`
+const DOC_PRIORITY = {
+  'Terms of Service': 0,
+  'Privacy Policy': 1,
+  'Cookie Policy': 2,
+  'Acceptable Use': 3,
+  'License / EULA': 4,
+  'Data Processing': 5,
+  'Candidate Privacy': 6,
+  'Legal Policy': 7
 };
 
-const SEVERITY_ICONS = {
-  high: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
-  medium: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-  good: `<svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg>`
+const CATEGORY_ICONS = {
+  privacy: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`,
+  ai: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10.7l-5 3.6L16.9 20 12 16.4 7.1 20 9 14.3 4 10.7l6.1-1.9L12 3z"/></svg>`,
+  legal: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="M5 7h14"/><path d="M3 14l2-7 2 7a2 2 0 0 1-4 0z"/><path d="M17 14l2-7 2 7a2 2 0 0 1-4 0z"/></svg>`,
+  billing: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>`,
+  content: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>`,
+  account: `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>`
 };
 
 const SUN_ICON = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>`;
@@ -28,13 +33,18 @@ const BYOK_PRESETS = {
 };
 
 const TAB_INDEX = { findings: 0, tldr: 1, ask: 2, history: 3 };
+const RESTRICTED_URL_RE = /^(chrome|edge|about|chrome-extension|devtools|view-source):/i;
+const CWS_HOST_RE = /^https:\/\/chromewebstore\.google\.com\//i;
 
 const state = {
   activeTabId: null,
+  lastTabId: null,
+  lastTabUrl: '',
+  lastOrigin: '',
   pageExtract: null,
   currentDoc: null,
   discoveredLinks: [],
-  prefetchedByUrl: new Map(), // url -> { doc, analysis } for 0ms instant policy switching!
+  prefetchedByUrl: new Map(),
   analysis: null,
   selectedAxis: null,
   selectedSeverity: 'all',
@@ -42,12 +52,14 @@ const state = {
   compactMode: true,
   expandedFindingIds: new Set(),
   reviewedFindingIds: new Set(),
+  focusedClauseIdx: -1,
   activeTab: 'findings',
   settings: null,
   scanning: false,
   scanSeq: 0,
   settingsOpen: false,
-  hasAnimatedDossier: false
+  hasAnimatedDossier: false,
+  retryHandler: null
 };
 
 const els = {
@@ -59,6 +71,7 @@ const els = {
   docSwitcher: document.getElementById('docSwitcher'),
   statusBanner: document.getElementById('statusBanner'),
   statusBannerText: document.getElementById('statusBannerText'),
+  retryLoadBtn: document.getElementById('retryLoadBtn'),
 
   emptyState: document.getElementById('emptyState'),
   emptyTitle: document.getElementById('emptyTitle'),
@@ -78,15 +91,16 @@ const els = {
   gradeLetter: document.getElementById('gradeLetter'),
   scoreValue: document.getElementById('scoreValue'),
   gradeTag: document.getElementById('gradeTag'),
-  savedTime: document.getElementById('savedTime'),
   verdictHeadline: document.getElementById('verdictHeadline'),
   bottomLineList: document.getElementById('bottomLineList'),
   engineBadge: document.getElementById('engineBadge'),
+  readTimeLabel: document.getElementById('readTimeLabel'),
   tosdrLink: document.getElementById('tosdrLink'),
   deepScanBtn: document.getElementById('deepScanBtn'),
 
   axesStrip: document.getElementById('axesStrip'),
 
+  tabBar: document.getElementById('tabBar'),
   tabThumb: document.getElementById('tabThumb'),
   tabFindings: document.getElementById('tabFindings'),
   tabTldr: document.getElementById('tabTldr'),
@@ -98,6 +112,7 @@ const els = {
   panelHistory: document.getElementById('panelHistory'),
   findingsCount: document.getElementById('findingsCount'),
   clauseSearchInput: document.getElementById('clauseSearchInput'),
+  searchKbd: document.getElementById('searchKbd'),
   countHigh: document.getElementById('countHigh'),
   countMed: document.getElementById('countMed'),
   countGood: document.getElementById('countGood'),
@@ -199,19 +214,24 @@ const adapter = getAdapter();
 let toastTimer = null;
 function showToast(text) {
   els.toast.textContent = text;
+  els.toast.classList.remove('is-visible');
+  void els.toast.offsetWidth;
   els.toast.classList.add('is-visible');
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => els.toast.classList.remove('is-visible'), 1800);
 }
 
-function setBanner(text, isError = false) {
+function setBanner(text, isError = false, onRetry = null) {
+  state.retryHandler = typeof onRetry === 'function' ? onRetry : null;
   if (!text) {
     els.statusBanner.hidden = true;
     els.statusBanner.classList.remove('is-error');
+    els.retryLoadBtn.hidden = true;
     return;
   }
   els.statusBannerText.textContent = text;
   els.statusBanner.classList.toggle('is-error', isError);
+  els.retryLoadBtn.hidden = !state.retryHandler;
   els.statusBanner.hidden = false;
 }
 
@@ -245,14 +265,30 @@ function hasDeepAiConfigured() {
   return pref !== 'heuristic';
 }
 
-function buildComplementaryBottomLine(result) {
-  if (isUnsupportedResult(result)) {
-    const rows = [{ severity: 'info', text: 'Instant rules only support English text.' }];
-    if (hasDeepAiConfigured()) {
-      rows.push({ severity: 'info', text: 'Run Deep AI below for a multilingual review.' });
-    }
-    return rows;
+function pickPrimaryPolicyLink(links) {
+  if (!Array.isArray(links) || links.length === 0) return null;
+  const sorted = [...links].sort((a, b) => (DOC_PRIORITY[a.docType] ?? 99) - (DOC_PRIORITY[b.docType] ?? 99));
+  return sorted[0] || null;
+}
+
+function safeOrigin(url) {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return '';
   }
+}
+
+function safeHostname(url) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+function buildComplementaryBottomLine(result) {
+  if (isUnsupportedResult(result)) return [];
 
   const findings = Array.isArray(result.findings) ? result.findings : [];
   const topTwo = new Set(findings.slice(0, 2).map((f) => String(f.title || '').trim().toLowerCase()));
@@ -262,7 +298,7 @@ function buildComplementaryBottomLine(result) {
   const add = (severity, text) => {
     const clean = String(text || '').trim();
     const key = clean.toLowerCase();
-    if (!clean || seen.has(key) || rows.length >= 3) return;
+    if (!clean || seen.has(key) || rows.length >= 2) return;
     seen.add(key);
     rows.push({ severity, text: clean });
   };
@@ -299,6 +335,12 @@ function buildComplementaryBottomLine(result) {
   return rows;
 }
 
+function getDrawerFocusable() {
+  return Array.from(
+    els.settingsDrawer.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]')
+  ).filter((el) => el.offsetParent !== null);
+}
+
 function setSettingsOpen(open) {
   state.settingsOpen = Boolean(open);
   els.settingsDrawer.classList.toggle('is-open', state.settingsOpen);
@@ -309,6 +351,9 @@ function setSettingsOpen(open) {
     els.settingsSavedMsg.classList.remove('is-error');
     els.settingsSavedMsg.textContent = '';
     refreshHealth();
+    requestAnimationFrame(() => els.closeSettingsBtn.focus({ preventScroll: true }));
+  } else {
+    els.settingsBtn.focus({ preventScroll: true });
   }
 }
 
@@ -323,7 +368,7 @@ async function refreshHealth() {
   } else {
     els.nativeHealthPill.textContent = 'Not linked';
     els.nativeHealthPill.className = 'status-pill warn';
-    els.nativeHealthSub.textContent = 'Run 1-click installer to connect OpenCode';
+    els.nativeHealthSub.textContent = 'Optional: run installer to link OpenCode';
     els.bridgeSetupBox.hidden = false;
     els.installCmdCode.textContent = `powershell -ExecutionPolicy Bypass -File .\\native-host\\install-host.ps1 -ExtensionId ${adapter.extensionId}`;
   }
@@ -344,6 +389,7 @@ function resetDossierViewState() {
   state.selectedAxis = null;
   state.selectedSeverity = 'all';
   state.searchQuery = '';
+  state.focusedClauseIdx = -1;
   els.clauseSearchInput.value = '';
   state.expandedFindingIds.clear();
   state.reviewedFindingIds.clear();
@@ -362,12 +408,12 @@ async function prefetchLinkedPolicies(links, skipUrl = '') {
     .slice(0, 4);
   if (toFetch.length === 0) return;
 
+  const seq = state.scanSeq;
   const res = await adapter.sendMessage({ type: 'PREFETCH_POLICIES', links: toFetch }).catch(() => null);
-  if (!res?.ok || !Array.isArray(res.items)) return;
+  if (!res?.ok || !Array.isArray(res.items) || seq !== state.scanSeq) return;
 
   for (const item of res.items) {
     const existing = state.prefetchedByUrl.get(item.url);
-    // Never overwrite a completed AI scan with a lower-tier heuristic prefetch
     if (existing && existing.analysis?.provenance?.engine !== 'heuristic') continue;
     state.prefetchedByUrl.set(item.url, {
       doc: { ...item.doc, docType: item.docType, isLiveTab: false },
@@ -430,7 +476,7 @@ function renderDocSwitcher() {
         state.scanSeq += 1;
         state.currentDoc = pre.doc;
         resetDossierViewState();
-        renderAnalysis(pre.analysis, { animateEntrance: true });
+        renderAnalysis(pre.analysis, { animateEntrance: true, instantRing: true });
         if (pre.analysis.provenance?.engine === 'heuristic') {
           upgradePrefetchedWithAi(pre.doc, pre.analysis, state.scanSeq);
         }
@@ -478,16 +524,25 @@ async function upgradePrefetchedWithAi(doc, instantAnalysis, seq) {
   }
 }
 
-function renderEmptyState(extract) {
+function renderEmptyState(extract, { restricted = false } = {}) {
   els.dossierView.hidden = true;
   els.emptyState.hidden = false;
   els.copySummaryBtn.hidden = true;
-  els.domainLabel.textContent = extract?.domain || 'Ready';
+  els.domainLabel.textContent = extract?.domain || (restricted ? 'System page' : 'Ready');
 
+  if (restricted) {
+    els.emptyTitle.textContent = 'Browser page';
+    els.emptyDesc.textContent = "Clause can't inspect system or store pages. Switch to any website or paste text below.";
+    els.discoveredLinksWrap.hidden = true;
+    els.scanAnywayBtn.hidden = true;
+    return;
+  }
+
+  els.scanAnywayBtn.hidden = !extract?.text;
   const links = extract?.allLinks || [];
   if (links.length > 0) {
-    els.emptyTitle.textContent = extract.kind === 'consent' ? 'Fine print detected' : 'Policies found on this page';
-    els.emptyDesc.textContent = 'Pick any policy below to inspect instantly.';
+    els.emptyTitle.textContent = extract.kind === 'consent' ? 'Fine print detected' : 'Policies found on this site';
+    els.emptyDesc.textContent = 'Pick a policy below to read it immediately.';
     els.discoveredLinksWrap.hidden = false;
     els.discoveredLinksList.innerHTML = '';
 
@@ -501,7 +556,7 @@ function renderEmptyState(extract) {
         <span class="discovered-name">${escapeHtml(link.label)}</span>
         <span class="discovered-right">
           ${grade ? `<span class="doc-grade" data-grade="${escapeHtml(grade)}">${escapeHtml(grade)}</span>` : ''}
-          <span class="discovered-type">${pre ? 'Open →' : 'Scan →'}</span>
+          <span class="discovered-type">${pre ? 'Open →' : 'Read →'}</span>
         </span>
       `;
       btn.addEventListener('click', () => {
@@ -509,7 +564,7 @@ function renderEmptyState(extract) {
           state.scanSeq += 1;
           state.currentDoc = pre.doc;
           resetDossierViewState();
-          renderAnalysis(pre.analysis, { animateEntrance: true });
+          renderAnalysis(pre.analysis, { animateEntrance: true, instantRing: true });
           if (pre.analysis.provenance?.engine === 'heuristic') {
             upgradePrefetchedWithAi(pre.doc, pre.analysis, state.scanSeq);
           }
@@ -520,13 +575,13 @@ function renderEmptyState(extract) {
       els.discoveredLinksList.appendChild(btn);
     }
   } else {
-    els.emptyTitle.textContent = 'No fine print on this tab';
-    els.emptyDesc.textContent = 'Open any Terms or Privacy Policy, scan this page, or paste text.';
+    els.emptyTitle.textContent = extract?.domain ? `No policy links on ${extract.domain}` : 'No fine print on this tab';
+    els.emptyDesc.textContent = 'Scan this page directly or paste any Terms or Privacy Policy text.';
     els.discoveredLinksWrap.hidden = true;
   }
 }
 
-function renderAnalysis(result, { animateEntrance = false } = {}) {
+function renderAnalysis(result, { animateEntrance = false, instantRing = false } = {}) {
   state.analysis = result;
   if (result.url && state.currentDoc) {
     state.prefetchedByUrl.set(result.url, { doc: state.currentDoc, analysis: result });
@@ -537,26 +592,25 @@ function renderAnalysis(result, { animateEntrance = false } = {}) {
   els.copySummaryBtn.hidden = false;
   els.domainLabel.textContent = result.domain || 'Pasted text';
 
-  // Animated Precision Score Ring
   const isUnsupported = isUnsupportedResult(result);
   const metaRow = els.scoreValue.parentElement;
   metaRow?.classList.toggle('is-na', isUnsupported);
 
+  els.ringArc.classList.toggle('is-instant', instantRing);
   if (isUnsupported) {
     els.gradeRing.setAttribute('data-grade', 'N/A');
     els.gradeRing.setAttribute('aria-label', 'No grade: unsupported language');
-    els.gradeLetter.textContent = 'N/A';
+    els.gradeLetter.textContent = '—';
     els.ringArc.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
     els.scoreValue.textContent = '—';
-    els.gradeTag.textContent = result.gradeLabel || 'Unsupported language';
+    els.gradeTag.textContent = 'No grade';
     els.gradeTag.setAttribute('data-grade', 'N/A');
-    els.savedTime.textContent = result.readingTimeMinutes ? `~${result.readingTimeMinutes}m read` : '';
-    els.verdictHeadline.textContent = result.headline || 'Instant rules scan English policies only';
+    els.verdictHeadline.textContent = 'English-only instant rules — use Deep AI to review.';
   } else {
     els.gradeRing.setAttribute('data-grade', result.grade);
     els.gradeRing.setAttribute(
       'aria-label',
-      `Grade ${result.grade}, risk score ${result.score} out of 100, ${result.gradeLabel}`
+      `Clause heuristic grade ${result.grade}, concern score ${result.score} out of 100, ${result.gradeLabel}`
     );
     els.gradeLetter.textContent = result.grade;
     const pct = Math.max(4, Math.min(100, result.score)) / 100;
@@ -564,11 +618,17 @@ function renderAnalysis(result, { animateEntrance = false } = {}) {
     els.scoreValue.textContent = String(result.score);
     els.gradeTag.textContent = result.gradeLabel;
     els.gradeTag.setAttribute('data-grade', result.grade);
-    els.savedTime.textContent = `~${result.readingTimeMinutes}m saved`;
     els.verdictHeadline.textContent = result.headline;
   }
 
-  // Complementary Bottom Line (avoids echoing Clause cards #1 & #2)
+  if (instantRing) {
+    requestAnimationFrame(() => els.ringArc.classList.remove('is-instant'));
+    const main = els.verdictHeadline.parentElement;
+    main.classList.remove('is-switching');
+    void main.offsetWidth;
+    main.classList.add('is-switching');
+  }
+
   const bl = buildComplementaryBottomLine(result);
   els.bottomLineList.hidden = bl.length === 0;
   els.bottomLineList.innerHTML = bl
@@ -578,7 +638,6 @@ function renderAnalysis(result, { animateEntrance = false } = {}) {
     })
     .join('');
 
-  // Engine provenance
   const prov = result.provenance || {};
   const engineLabel =
     prov.engine === 'opencode'
@@ -587,9 +646,11 @@ function renderAnalysis(result, { animateEntrance = false } = {}) {
         ? `Cloud · ${prov.model}`
         : 'Instant Rules';
   els.engineBadge.textContent = prov.cached ? `${engineLabel} · Cached` : engineLabel;
+  els.readTimeLabel.textContent = result.readingTimeMinutes ? `~${result.readingTimeMinutes}m read` : '';
 
   if (prov.tosdr && prov.tosdr.grade && prov.tosdr.grade !== 'N/A') {
     els.tosdrLink.textContent = `ToS;DR ${prov.tosdr.grade} ↗`;
+    els.tosdrLink.title = `ToS;DR community grade ${prov.tosdr.grade} (independent of Clause heuristic)`;
     els.tosdrLink.href = prov.tosdr.url;
     els.tosdrLink.hidden = false;
   } else {
@@ -607,6 +668,8 @@ function renderAnalysis(result, { animateEntrance = false } = {}) {
   els.countGood.textContent = String(result.counts.good);
   els.densityToggleBtn.textContent = state.compactMode ? 'Show quotes' : 'Compact';
   els.densityToggleBtn.setAttribute('aria-pressed', String(!state.compactMode));
+  const toolbarEl = els.panelFindings.querySelector('.toolbar');
+  if (toolbarEl) toolbarEl.hidden = isUnsupported;
 
   renderFindings({ animateEntrance: animateEntrance && !state.hasAnimatedDossier });
   state.hasAnimatedDossier = true;
@@ -639,6 +702,7 @@ function renderAxesStrip(categories) {
 
     chip.addEventListener('click', () => {
       state.selectedAxis = state.selectedAxis === cat.id ? null : cat.id;
+      state.focusedClauseIdx = -1;
       setActiveTab('findings');
       renderAxesStrip(state.analysis.categories);
       renderFindings();
@@ -659,6 +723,15 @@ function renderAskSuggestions(questions) {
   }
 }
 
+function updateClauseFocusVisuals(cards) {
+  cards.forEach((c, idx) => {
+    const focused = idx === state.focusedClauseIdx;
+    c.classList.toggle('is-kb-focus', focused);
+    const btn = c.querySelector('.clause-expand-btn');
+    if (btn) btn.tabIndex = focused || (state.focusedClauseIdx === -1 && idx === 0) ? 0 : -1;
+  });
+}
+
 function renderFindings({ animateEntrance = false } = {}) {
   if (!state.analysis) return;
   const q = state.searchQuery.trim().toLowerCase();
@@ -675,38 +748,38 @@ function renderFindings({ animateEntrance = false } = {}) {
 
   els.findingsList.innerHTML = '';
   if (filtered.length === 0) {
+    if (isUnsupportedResult(state.analysis)) return;
     const empty = document.createElement('div');
     empty.className = 'empty-msg';
-    if (isUnsupportedResult(state.analysis)) {
-      empty.textContent = hasDeepAiConfigured()
-        ? 'Instant offline rules only scan English policies. Click Deep AI above to analyze this document.'
-        : 'Instant offline rules only scan English policies. Configure Deep AI in Settings to analyze other languages.';
-    } else {
-      empty.textContent = q ? `No clauses matching “${state.searchQuery.trim()}”.` : 'No clauses match this filter.';
-    }
+    empty.textContent = q ? `No clauses matching “${state.searchQuery.trim()}”.` : 'No clauses match this filter.';
     els.findingsList.appendChild(empty);
     return;
   }
+
+  if (state.focusedClauseIdx >= filtered.length) state.focusedClauseIdx = filtered.length - 1;
 
   filtered.forEach((finding, idx) => {
     const isExpanded = !state.compactMode || state.expandedFindingIds.has(finding.id);
     const isReviewed = state.reviewedFindingIds.has(finding.id);
     const card = document.createElement('article');
     card.className = 'clause-card';
-    card.setAttribute('data-severity', finding.severity);
+    card.dataset.severity = finding.severity;
+    card.dataset.findingId = finding.id;
     if (isExpanded) card.classList.add('is-expanded');
     if (isReviewed) card.classList.add('is-reviewed');
+    if (idx === state.focusedClauseIdx) card.classList.add('is-kb-focus');
     if (animateEntrance && idx < 4) {
       card.classList.add('is-entering');
-      card.style.animationDelay = `${idx * 28}ms`;
+      card.style.animationDelay = `${idx * 26}ms`;
     }
 
     const catLabel = CATEGORY_MAP[finding.category]?.shortLabel || finding.category;
+    const srcLabel = finding.source === 'heuristic' ? 'Instant rule' : 'AI · verify quote';
 
     card.innerHTML = `
       <div class="clause-head">
         <button type="button" class="clause-expand-btn" aria-expanded="${String(isExpanded)}">
-          <span class="clause-badge">${SEVERITY_ICONS[finding.severity] || ''}</span>
+          <span class="sev-dot" aria-hidden="true"></span>
           <span class="clause-copy">
             <span class="clause-title-row">
               <span class="clause-title">${escapeHtml(finding.title)}</span>
@@ -714,20 +787,20 @@ function renderFindings({ animateEntrance = false } = {}) {
             </span>
             <span class="clause-desc">${escapeHtml(finding.explanation)}</span>
           </span>
-          <svg class="chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="chev" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="6 9 12 15 18 9"/>
           </svg>
         </button>
-        <button type="button" class="check-btn" aria-pressed="${String(isReviewed)}" title="Mark reviewed" aria-label="${isReviewed ? 'Unmark clause reviewed' : 'Mark clause reviewed'}">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9"/><polyline points="9 12 11.2 14.2 15.5 9.8"/>
+        <button type="button" class="check-btn" aria-pressed="${String(isReviewed)}" title="Mark reviewed (X)" aria-label="${isReviewed ? 'Unmark clause reviewed' : 'Mark clause reviewed'}">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9"/><polyline class="check-tick" points="9 12 11.2 14.2 15.5 9.8"/>
           </svg>
         </button>
       </div>
       <div class="clause-accordion">
         <div class="clause-accordion-inner">
           <div class="clause-details">
-            ${finding.quote ? `<blockquote class="quote-box">“${escapeHtml(finding.quote)}”</blockquote>` : ''}
+            ${finding.quote ? `<blockquote class="quote-box"><span class="quote-seal" aria-hidden="true">§</span>“${escapeHtml(finding.quote)}”</blockquote>` : ''}
             <div class="clause-actions"></div>
           </div>
         </div>
@@ -736,11 +809,13 @@ function renderFindings({ animateEntrance = false } = {}) {
 
     const expandBtn = card.querySelector('.clause-expand-btn');
     expandBtn.addEventListener('click', () => {
+      state.focusedClauseIdx = idx;
       const nowOpen = !card.classList.contains('is-expanded');
       card.classList.toggle('is-expanded', nowOpen);
       expandBtn.setAttribute('aria-expanded', String(nowOpen));
       if (nowOpen) state.expandedFindingIds.add(finding.id);
       else state.expandedFindingIds.delete(finding.id);
+      updateClauseFocusVisuals(Array.from(els.findingsList.querySelectorAll('.clause-card')));
     });
 
     const checkBtn = card.querySelector('.check-btn');
@@ -763,7 +838,8 @@ function renderFindings({ animateEntrance = false } = {}) {
         const locBtn = document.createElement('button');
         locBtn.type = 'button';
         locBtn.className = 'chip-btn primary';
-        locBtn.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg><span>Locate</span>`;
+        locBtn.dataset.action = 'locate';
+        locBtn.innerHTML = `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="22" y1="12" x2="18" y2="12"/><line x1="6" y1="12" x2="2" y2="12"/><line x1="12" y1="6" x2="12" y2="2"/><line x1="12" y1="22" x2="12" y2="18"/></svg><span>Locate</span><span class="btn-kbd" aria-hidden="true">L</span>`;
         locBtn.addEventListener('click', async () => {
           const ok = await adapter.locateQuote(state.activeTabId, finding.quote, finding.severity);
           showToast(ok ? 'Highlighted on page' : 'Sentence not visible on page');
@@ -781,8 +857,15 @@ function renderFindings({ animateEntrance = false } = {}) {
       actions.appendChild(copyBtn);
     }
 
+    const srcChip = document.createElement('span');
+    srcChip.className = 'src-chip';
+    srcChip.textContent = srcLabel;
+    actions.appendChild(srcChip);
+
     els.findingsList.appendChild(card);
   });
+
+  updateClauseFocusVisuals(Array.from(els.findingsList.querySelectorAll('.clause-card')));
 }
 
 function renderBrief(result) {
@@ -822,19 +905,19 @@ async function renderHistory() {
     const row = document.createElement('button');
     row.type = 'button';
     row.className = 'history-row';
-    const scoreText = r.score == null ? 'Not graded' : `${r.score}/100`;
+    const scoreText = r.score == null ? 'No grade' : `${r.score}/100`;
     row.innerHTML = `
-      <span class="mini-grade" data-grade="${escapeHtml(r.grade)}">${escapeHtml(r.grade)}</span>
+      <span class="mini-grade" data-grade="${escapeHtml(r.grade)}">${escapeHtml(r.grade === 'N/A' ? '—' : r.grade)}</span>
       <span class="history-copy">
-        <span class="history-domain" style="display:block">${escapeHtml(r.domain || r.title)}</span>
-        <span class="history-sub" style="display:block">${escapeHtml(r.docType)} · ${escapeHtml(scoreText)} · ${escapeHtml(formatAgo(entry.savedAt))}</span>
+        <span class="history-domain">${escapeHtml(r.domain || r.title)}</span>
+        <span class="history-sub">${escapeHtml(r.docType)} · ${escapeHtml(scoreText)} · ${escapeHtml(formatAgo(entry.savedAt))}</span>
       </span>
     `;
     row.addEventListener('click', () => {
       state.scanSeq += 1;
       state.currentDoc = { url: r.url, domain: r.domain, title: r.title, docType: r.docType, text: '', isLiveTab: false };
       resetDossierViewState();
-      renderAnalysis(r);
+      renderAnalysis(r, { instantRing: true });
       setActiveTab('findings');
     });
     els.historyList.appendChild(row);
@@ -850,8 +933,8 @@ function formatAgo(ts) {
 }
 
 function buildClipboardSummary(r) {
-  const scorePart = r.score == null ? 'Not graded' : `${r.score}/100`;
-  const lines = [`${r.domain || r.title} (${r.docType}) — Grade ${r.grade} (${scorePart})`, r.headline, ''];
+  const scorePart = r.score == null ? 'No grade' : `${r.score}/100 concern`;
+  const lines = [`${r.domain || r.title} (${r.docType}) — Grade ${r.grade === 'N/A' ? 'No grade' : r.grade} (${scorePart})`, r.headline, ''];
   for (const b of r.bottomLine || []) {
     lines.push(`${b.severity === 'good' ? '✓' : '×'} ${b.text}`);
   }
@@ -859,9 +942,10 @@ function buildClipboardSummary(r) {
   return lines.join('\n');
 }
 
-function setActiveTab(tabName) {
+function setActiveTab(tabName, { viaKeyboard = false } = {}) {
   state.activeTab = tabName;
   els.dossierView.setAttribute('data-tab', tabName);
+  els.tabBar.setAttribute('data-nav', viaKeyboard ? 'kb' : 'ptr');
   const idx = TAB_INDEX[tabName] ?? 0;
   els.tabThumb.style.transform = `translateX(${idx * 100}%)`;
 
@@ -947,14 +1031,18 @@ async function analyzeDocument(doc, { forceRefresh = false } = {}) {
   }
 }
 
-async function fetchAndAnalyzeUrl(url, docType, { forceRefresh = false } = {}) {
-  setBanner(`Loading ${shortPolicyLabel(docType)}…`);
-  const res = await adapter.sendMessage({ type: 'FETCH_POLICY_URL', url });
+async function fetchAndAnalyzeUrl(url, docType, { forceRefresh = false, autoLabel = '' } = {}) {
+  const seq = state.scanSeq;
+  setBanner(autoLabel || `Loading ${shortPolicyLabel(docType)}…`);
+  const res = await adapter.sendMessage({ type: 'FETCH_POLICY_URL', url }).catch((err) => ({ ok: false, error: err?.message }));
+  if (seq !== state.scanSeq) return false;
   if (!res?.ok || !res.doc) {
-    setBanner(res?.error || 'Could not fetch linked policy.', true);
-    return;
+    if (state.pageExtract && !state.analysis) renderEmptyState(state.pageExtract);
+    setBanner(res?.error || 'Could not fetch linked policy.', true, () => fetchAndAnalyzeUrl(url, docType, { forceRefresh }));
+    return false;
   }
   await analyzeDocument({ ...res.doc, docType: docType || 'Legal Policy', isLiveTab: false }, { forceRefresh });
+  return true;
 }
 
 async function ensureCurrentDocText() {
@@ -1033,7 +1121,7 @@ async function handleAskQuestion(question) {
     card.innerHTML = `
       <div class="qa-q">${escapeHtml(q)}</div>
       <p class="qa-a">${escapeHtml(answer || 'Not addressed in this document.')}</p>
-      ${quote ? `<blockquote class="quote-box">“${escapeHtml(quote)}”</blockquote>` : ''}
+      ${quote ? `<blockquote class="quote-box"><span class="quote-seal" aria-hidden="true">§</span>“${escapeHtml(quote)}”</blockquote>` : ''}
       <div class="qa-meta">${escapeHtml(engine)}</div>
     `;
   } finally {
@@ -1041,45 +1129,81 @@ async function handleAskQuestion(question) {
   }
 }
 
-async function loadActiveTab() {
+async function loadActiveTab({ preservePrefetchIfSameOrigin = true } = {}) {
+  const seq = ++state.scanSeq;
   setBanner('');
+
   const tab = await adapter.getActiveTab();
-  if (!tab || !tab.id || !/^https?:\/\//i.test(tab.url || '')) {
+  if (seq !== state.scanSeq) return;
+
+  if (!tab || !tab.id) {
     state.activeTabId = null;
+    state.lastTabId = null;
+    state.lastTabUrl = '';
     state.pageExtract = null;
     state.discoveredLinks = [];
+    state.analysis = null;
+    state.currentDoc = null;
     renderDocSwitcher();
-    renderEmptyState(null);
+    renderEmptyState(null, { restricted: true });
     return;
   }
 
   state.activeTabId = tab.id;
+  const tabUrl = tab.url || '';
+  const origin = safeOrigin(tabUrl);
+  if (!preservePrefetchIfSameOrigin || (state.lastOrigin && origin && origin !== state.lastOrigin)) {
+    state.prefetchedByUrl.clear();
+  }
+  state.lastTabId = tab.id;
+  state.lastTabUrl = tabUrl;
+  state.lastOrigin = origin;
+
+  if (!/^https?:\/\//i.test(tabUrl) || RESTRICTED_URL_RE.test(tabUrl) || CWS_HOST_RE.test(tabUrl)) {
+    state.pageExtract = null;
+    state.discoveredLinks = [];
+    state.analysis = null;
+    state.currentDoc = null;
+    renderDocSwitcher();
+    renderEmptyState(null, { restricted: true });
+    return;
+  }
+
   const trigger = await adapter.consumePendingTrigger(tab.id);
+  if (seq !== state.scanSeq) return;
 
   let extract = null;
   try {
     extract = await adapter.extractTab(tab.id);
   } catch {
-    renderEmptyState({ domain: new URL(tab.url).hostname.replace(/^www\./, ''), allLinks: [] });
+    if (seq !== state.scanSeq) return;
+    state.pageExtract = null;
+    state.discoveredLinks = [];
+    state.analysis = null;
+    state.currentDoc = null;
+    renderDocSwitcher();
+    renderEmptyState({ domain: safeHostname(tabUrl), allLinks: [] });
     return;
   }
+  if (seq !== state.scanSeq) return;
 
   state.pageExtract = extract;
   state.discoveredLinks = extract?.allLinks || [];
   renderDocSwitcher();
 
-  const skipPrefetchUrl = trigger?.mode === 'consent' ? trigger.targetUrl : (extract?.kind === 'legal' ? extract.url : '');
-  if (state.discoveredLinks.length > 0) {
-    prefetchLinkedPolicies(state.discoveredLinks, skipPrefetchUrl);
-  }
-
   if (trigger?.mode === 'consent' && trigger.targetUrl) {
     const matched = state.discoveredLinks.find((l) => l.url === trigger.targetUrl);
+    if (state.discoveredLinks.length > 0) {
+      prefetchLinkedPolicies(state.discoveredLinks, trigger.targetUrl);
+    }
     await fetchAndAnalyzeUrl(trigger.targetUrl, matched?.docType || 'Policy');
     return;
   }
 
   if (extract?.kind === 'legal') {
+    if (state.discoveredLinks.length > 0) {
+      prefetchLinkedPolicies(state.discoveredLinks, extract.url);
+    }
     await analyzeDocument({
       url: extract.url,
       domain: extract.domain,
@@ -1091,6 +1215,19 @@ async function loadActiveTab() {
     return;
   }
 
+  // Automatically load the site's primary Terms / Privacy policy instead of forcing "Scan this page"
+  const primary = pickPrimaryPolicyLink(state.discoveredLinks);
+  if (primary) {
+    const domain = extract?.domain || safeHostname(tabUrl);
+    prefetchLinkedPolicies(state.discoveredLinks, primary.url);
+    await fetchAndAnalyzeUrl(primary.url, primary.docType, {
+      autoLabel: `Reading ${shortPolicyLabel(primary.docType)} for ${domain}…`
+    });
+    return;
+  }
+
+  state.analysis = null;
+  state.currentDoc = null;
   renderEmptyState(extract);
 }
 
@@ -1132,15 +1269,30 @@ function copyCurrentSummary() {
   showToast('Summary copied');
 }
 
+let tabUpdateTimer = null;
+function scheduleTabRefresh() {
+  if (tabUpdateTimer) clearTimeout(tabUpdateTimer);
+  tabUpdateTimer = setTimeout(() => {
+    tabUpdateTimer = null;
+    loadActiveTab();
+  }, 200);
+}
+
 function wireEvents() {
+  const isMac = /mac/i.test(navigator.platform || navigator.userAgent || '');
+  els.searchKbd.textContent = isMac ? '⌘K' : '/';
+
   els.copySummaryBtn.addEventListener('click', copyCurrentSummary);
   els.copyBriefBtn.addEventListener('click', copyCurrentSummary);
+  els.retryLoadBtn.addEventListener('click', () => {
+    if (typeof state.retryHandler === 'function') state.retryHandler();
+  });
 
   els.rescanBtn.addEventListener('click', () => {
     if (state.currentDoc?.text) analyzeDocument(state.currentDoc, { forceRefresh: true });
     else if (state.currentDoc?.url && /^https?:\/\//i.test(state.currentDoc.url)) {
       fetchAndAnalyzeUrl(state.currentDoc.url, state.currentDoc.docType, { forceRefresh: true });
-    } else loadActiveTab();
+    } else loadActiveTab({ preservePrefetchIfSameOrigin: false });
   });
 
   els.themeBtn.addEventListener('click', async () => {
@@ -1158,26 +1310,108 @@ function wireEvents() {
   els.settingsBackdrop.addEventListener('click', () => setSettingsOpen(false));
 
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && state.settingsOpen) {
-      setSettingsOpen(false);
+    // Focus trap inside Settings drawer
+    if (state.settingsOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setSettingsOpen(false);
+        return;
+      }
+      if (e.key === 'Tab') {
+        const focusables = getDrawerFocusable();
+        if (focusables.length > 0) {
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (e.shiftKey && document.activeElement === first) {
+            e.preventDefault();
+            last.focus();
+          } else if (!e.shiftKey && document.activeElement === last) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
+      }
       return;
     }
+
+    // Cmd+K / Ctrl+K opens search anywhere when dossier is visible
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && state.analysis) {
+      e.preventDefault();
+      setActiveTab('findings', { viaKeyboard: true });
+      els.clauseSearchInput.focus();
+      els.clauseSearchInput.select();
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (document.activeElement === els.clauseSearchInput && state.searchQuery) {
+        state.searchQuery = '';
+        els.clauseSearchInput.value = '';
+        renderFindings();
+        return;
+      }
+      if (document.activeElement === els.clauseSearchInput) {
+        els.clauseSearchInput.blur();
+        return;
+      }
+      if (state.selectedAxis || state.selectedSeverity !== 'all') {
+        state.selectedAxis = null;
+        state.selectedSeverity = 'all';
+        document.querySelectorAll('.f-pill').forEach((b) => {
+          const active = b.dataset.severity === 'all';
+          b.classList.toggle('is-active', active);
+          b.setAttribute('aria-pressed', String(active));
+        });
+        if (state.analysis) renderAxesStrip(state.analysis.categories);
+        renderFindings();
+      }
+      return;
+    }
+
     const tag = (e.target?.tagName || '').toLowerCase();
-    if (tag === 'input' || tag === 'textarea' || tag === 'select' || state.settingsOpen || !state.analysis) return;
-    if (e.key === '1') setActiveTab('findings');
-    else if (e.key === '2') setActiveTab('tldr');
-    else if (e.key === '3') setActiveTab('ask');
-    else if (e.key === '4') setActiveTab('history');
+    if (tag === 'input' || tag === 'textarea' || tag === 'select' || !state.analysis) return;
+
+    if (e.key === '1') setActiveTab('findings', { viaKeyboard: true });
+    else if (e.key === '2') setActiveTab('tldr', { viaKeyboard: true });
+    else if (e.key === '3') setActiveTab('ask', { viaKeyboard: true });
+    else if (e.key === '4') setActiveTab('history', { viaKeyboard: true });
     else if (e.key === '/') {
       e.preventDefault();
-      setActiveTab('findings');
+      setActiveTab('findings', { viaKeyboard: true });
       els.clauseSearchInput.focus();
-    } else if (e.key.toLowerCase() === 'c') els.densityToggleBtn.click();
-    else if (e.key.toLowerCase() === 'r') els.rescanBtn.click();
+    } else if (e.key.toLowerCase() === 'c') {
+      els.densityToggleBtn.click();
+    } else if (e.key.toLowerCase() === 'r') {
+      els.rescanBtn.click();
+    } else if (state.activeTab === 'findings') {
+      const cards = Array.from(els.findingsList.querySelectorAll('.clause-card'));
+      if (cards.length === 0) return;
+
+      if (e.key === 'j' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        state.focusedClauseIdx = Math.min(cards.length - 1, state.focusedClauseIdx + 1);
+        updateClauseFocusVisuals(cards);
+        cards[state.focusedClauseIdx].scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'k' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        state.focusedClauseIdx = Math.max(0, state.focusedClauseIdx <= 0 ? 0 : state.focusedClauseIdx - 1);
+        updateClauseFocusVisuals(cards);
+        cards[state.focusedClauseIdx].scrollIntoView({ block: 'nearest' });
+      } else if ((e.key === 'Enter' || e.key === ' ') && state.focusedClauseIdx >= 0) {
+        if (e.target?.closest('button')) return;
+        e.preventDefault();
+        cards[state.focusedClauseIdx].querySelector('.clause-expand-btn')?.click();
+      } else if (e.key.toLowerCase() === 'l' && state.focusedClauseIdx >= 0) {
+        cards[state.focusedClauseIdx].querySelector('[data-action="locate"]')?.click();
+      } else if (e.key.toLowerCase() === 'x' && state.focusedClauseIdx >= 0) {
+        cards[state.focusedClauseIdx].querySelector('.check-btn')?.click();
+      }
+    }
   });
 
   els.clauseSearchInput.addEventListener('input', () => {
     state.searchQuery = els.clauseSearchInput.value;
+    state.focusedClauseIdx = -1;
     renderFindings();
   });
 
@@ -1186,7 +1420,9 @@ function wireEvents() {
     state.expandedFindingIds.clear();
     els.densityToggleBtn.textContent = state.compactMode ? 'Show quotes' : 'Compact';
     els.densityToggleBtn.setAttribute('aria-pressed', String(!state.compactMode));
+    els.findingsList.classList.add('is-density-flip');
     renderFindings();
+    requestAnimationFrame(() => els.findingsList.classList.remove('is-density-flip'));
   });
 
   els.engineSelect.addEventListener('change', updateEngineConditionalFields);
@@ -1282,6 +1518,7 @@ function wireEvents() {
   document.querySelectorAll('.f-pill').forEach((btn) => {
     btn.addEventListener('click', () => {
       state.selectedSeverity = btn.dataset.severity;
+      state.focusedClauseIdx = -1;
       document.querySelectorAll('.f-pill').forEach((b) => {
         const active = b === btn;
         b.classList.toggle('is-active', active);
@@ -1330,16 +1567,45 @@ function wireEvents() {
   });
 
   if (globalThis.chrome?.tabs?.onActivated) {
-    chrome.tabs.onActivated.addListener(() => {
-      state.scanSeq += 1;
-      loadActiveTab();
+    chrome.tabs.onActivated.addListener((info) => {
+      state.activeTabId = info?.tabId ?? state.activeTabId;
+      scheduleTabRefresh();
     });
   }
+
   if (globalThis.chrome?.tabs?.onUpdated) {
-    chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
-      if (tabId === state.activeTabId && changeInfo.status === 'complete') {
-        state.scanSeq += 1;
-        loadActiveTab();
+    chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+      if (!tab?.active && tabId !== state.activeTabId) return;
+      const urlChanged = typeof changeInfo.url === 'string' && changeInfo.url !== state.lastTabUrl;
+      if (changeInfo.status !== 'complete' && !urlChanged) return;
+      if (tabId === state.lastTabId && (tab?.url || '') === state.lastTabUrl && changeInfo.status !== 'complete') return;
+      scheduleTabRefresh();
+    });
+  }
+
+  if (globalThis.chrome?.windows?.onFocusChanged) {
+    chrome.windows.onFocusChanged.addListener((windowId) => {
+      if (windowId === chrome.windows.WINDOW_ID_NONE) return;
+      adapter.getActiveTab().then((tab) => {
+        if (!tab?.id) return;
+        if (tab.id !== state.lastTabId || (tab.url || '') !== state.lastTabUrl) {
+          scheduleTabRefresh();
+        }
+      }).catch(() => {});
+    });
+  }
+
+  if (globalThis.chrome?.storage?.session?.onChanged) {
+    chrome.storage.session.onChanged.addListener((changes) => {
+      const trig = changes?.clause_pending_trigger?.newValue;
+      if (!trig || Date.now() - trig.ts >= 15000) return;
+      if (state.activeTabId != null && trig.tabId !== state.activeTabId) return;
+      if (trig.mode === 'consent' && trig.targetUrl) {
+        chrome.storage.session.remove('clause_pending_trigger').catch(() => {});
+        const matched = state.discoveredLinks.find((l) => l.url === trig.targetUrl);
+        fetchAndAnalyzeUrl(trig.targetUrl, matched?.docType || 'Policy');
+      } else {
+        scheduleTabRefresh();
       }
     });
   }
@@ -1348,8 +1614,8 @@ function wireEvents() {
 async function init() {
   wireEvents();
   const res = await adapter.sendMessage({ type: 'GET_SETTINGS' }).catch(() => null);
-  state.settings = res?.settings || { preferredEngine: 'auto', autoPill: true, applyPopups: true, compactMode: true, theme: 'system' };
-  applyTheme(state.settings.theme);
+  state.settings = res?.settings || {};
+  applyTheme(state.settings.theme || 'system');
   syncSettingsUi(state.settings);
   await loadActiveTab();
 }

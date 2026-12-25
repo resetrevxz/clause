@@ -8,7 +8,6 @@
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Minimal Precision Masthead -->
     <header class="masthead">
       <div class="brand-group">
         <span class="brand-mark" aria-hidden="true">§</span>
@@ -43,22 +42,17 @@
     </header>
 
     <main id="mainContent" class="main-content">
-      <!-- Instant Pre-Fetched Policy Switcher -->
       <nav id="docSwitcher" class="doc-switcher" aria-label="Detected policies" hidden></nav>
 
-      <!-- Live Status Banner -->
       <div id="statusBanner" class="status-banner" role="status" aria-live="polite" hidden>
         <span class="status-dot" aria-hidden="true"></span>
-        <span id="statusBannerText">Scanning…</span>
+        <span id="statusBannerText" class="status-text">Scanning…</span>
+        <button id="retryLoadBtn" class="banner-retry" type="button" hidden>Retry</button>
       </div>
 
-      <!-- Empty / Signup Discovery State -->
-      <section id="emptyState" class="surface empty-card" hidden>
-        <div class="empty-icon-wrap" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
-          </svg>
-        </div>
+      <!-- Empty / Restricted / Discovery State -->
+      <section id="emptyState" class="empty-state" hidden>
+        <div class="empty-seal" aria-hidden="true">§</div>
         <h1 id="emptyTitle" class="empty-title">No fine print on this tab</h1>
         <p id="emptyDesc" class="empty-desc">Open any Terms or Privacy Policy, pick a linked policy below, or paste text.</p>
 
@@ -79,18 +73,16 @@
         </div>
       </section>
 
-      <!-- Main Workspace -->
-      <div id="dossierView" class="dossier-view" hidden>
-        <!-- Focal Hero Verdict Surface -->
+      <!-- Main Dossier Workspace -->
+      <div id="dossierView" class="dossier-view" data-tab="findings" hidden>
         <section id="verdictCard" class="surface verdict-card" aria-label="Overall verdict">
           <div id="verdictProgress" class="verdict-shimmer" hidden></div>
 
           <div class="verdict-top">
-            <!-- Animated Precision Score Ring -->
             <div id="gradeRing" class="score-ring" data-grade="C" role="img" aria-label="Grade pending">
-              <svg viewBox="0 0 56 56" class="ring-svg">
-                <circle class="ring-track" cx="28" cy="28" r="24" />
-                <circle id="ringArc" class="ring-arc" cx="28" cy="28" r="24" stroke-dasharray="150.8" stroke-dashoffset="150.8" />
+              <svg viewBox="0 0 48 48" class="ring-svg" aria-hidden="true">
+                <circle class="ring-track" cx="24" cy="24" r="20" />
+                <circle id="ringArc" class="ring-arc" cx="24" cy="24" r="20" stroke-dasharray="125.66" stroke-dashoffset="125.66" />
               </svg>
               <span id="gradeLetter" class="ring-grade">–</span>
             </div>
@@ -98,15 +90,13 @@
             <div class="verdict-main">
               <div class="verdict-meta-row">
                 <span id="scoreValue" class="score-num">0</span>
-                <span class="score-denom">risk</span>
+                <span class="score-denom">concern</span>
                 <span id="gradeTag" class="risk-pill">Scanning</span>
-                <span id="savedTime" class="saved-time"></span>
               </div>
               <h1 id="verdictHeadline" class="verdict-headline">Reading fine print…</h1>
             </div>
           </div>
 
-          <!-- Ultra-Short 3-Line Bottom Line -->
           <div id="bottomLineList" class="bottom-line"></div>
 
           <div class="verdict-foot">
@@ -115,17 +105,14 @@
               <span id="engineBadge" class="prov-text">Instant Rules</span>
             </div>
             <div class="prov-right">
+              <span id="readTimeLabel" class="read-time"></span>
               <a id="tosdrLink" class="tosdr-pill" target="_blank" rel="noopener noreferrer" hidden></a>
               <button id="deepScanBtn" class="link-btn" type="button" hidden>Deep AI</button>
             </div>
           </div>
         </section>
 
-        <!-- Compact Single-Strip Category Filter Rail (replaces 6 noisy boxes!) -->
-        <div id="axesStrip" class="axes-strip" role="group" aria-label="Filter by risk category"></div>
-
-        <!-- Sliding Segmented Tab Bar -->
-        <div class="tab-bar" role="tablist" aria-label="Dossier views">
+        <div id="tabBar" class="tab-bar" role="tablist" aria-label="Dossier views" data-nav="ptr">
           <span id="tabThumb" class="tab-thumb" aria-hidden="true"></span>
           <button id="tabFindings" class="tab-item is-active" role="tab" aria-selected="true" aria-controls="panelFindings" type="button">
             <span>Clauses</span>
@@ -146,11 +133,11 @@
         <section id="panelFindings" class="tab-panel" role="tabpanel" aria-labelledby="tabFindings">
           <div class="toolbar">
             <div class="cmd-search">
-              <svg class="cmd-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <svg class="cmd-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
               </svg>
               <input id="clauseSearchInput" class="cmd-input" type="search" placeholder="Search clauses…" autocomplete="off" />
-              <kbd class="kbd" aria-hidden="true">/</kbd>
+              <kbd id="searchKbd" class="kbd" aria-hidden="true">/</kbd>
             </div>
 
             <div class="filter-row">
@@ -162,6 +149,8 @@
               </div>
               <button id="densityToggleBtn" class="ghost-toggle" type="button" aria-pressed="false" title="Expand or collapse all quotes (C)">Show quotes</button>
             </div>
+
+            <div id="axesStrip" class="axes-strip" role="group" aria-label="Filter by risk category"></div>
           </div>
 
           <div id="findingsList" class="clause-list"></div>
@@ -169,44 +158,47 @@
 
         <!-- Tab 2: Brief -->
         <section id="panelTldr" class="tab-panel" role="tabpanel" aria-labelledby="tabTldr" hidden>
-          <div class="surface block-card">
+          <div class="brief-summary">
             <div class="block-head">
-              <span class="micro-label">TL;DR</span>
-              <button id="copyBriefBtn" class="link-btn" type="button">Copy summary</button>
+              <span class="micro-label">§ Summary</span>
+              <button id="copyBriefBtn" class="link-btn" type="button">Copy</button>
             </div>
             <ul id="tldrList" class="tldr-list"></ul>
           </div>
 
-          <div class="surface block-card">
+          <div class="brief-facts">
             <div class="micro-label">Document</div>
-            <div class="facts-list">
-              <div class="fact-row"><span class="fact-k">Title</span><span id="factTitle" class="fact-v">–</span></div>
-              <div class="fact-row"><span class="fact-k">Length</span><span id="factWords" class="fact-v">–</span></div>
-              <div class="fact-row"><span class="fact-k">Engine</span><span id="factEngine" class="fact-v">–</span></div>
-              <div class="fact-row"><span class="fact-k">Source</span><a id="factSourceLink" class="fact-link" target="_blank" rel="noopener noreferrer">Open page ↗</a></div>
+            <div class="facts-grid">
+              <div class="fact-cell"><span class="fact-k">Title</span><span id="factTitle" class="fact-v">–</span></div>
+              <div class="fact-cell"><span class="fact-k">Length</span><span id="factWords" class="fact-v">–</span></div>
+              <div class="fact-cell"><span class="fact-k">Engine</span><span id="factEngine" class="fact-v">–</span></div>
+              <div class="fact-cell"><span class="fact-k">Source</span><a id="factSourceLink" class="fact-link" target="_blank" rel="noopener noreferrer">Open page ↗</a></div>
             </div>
           </div>
         </section>
 
-        <!-- Tab 3: Ask (Dynamic Policy-Specific Questions!) -->
+        <!-- Tab 3: Ask -->
         <section id="panelAsk" class="tab-panel" role="tabpanel" aria-labelledby="tabAsk" hidden>
-          <div class="surface block-card">
-            <div class="micro-label">Suggested for this policy</div>
-            <div class="ask-suggestions" id="quickQuestions"></div>
-
+          <div class="ask-composer">
             <form id="askForm" class="ask-form">
               <label for="askInput" class="sr-only">Ask about this policy</label>
               <input id="askInput" class="ask-input" type="text" placeholder="Ask anything about these terms…" autocomplete="off" />
               <button id="askSubmitBtn" class="btn-primary btn-sm" type="submit">Ask</button>
             </form>
-            <p class="ask-note">Answers are grounded in verbatim quotes from this policy.</p>
+            <p class="ask-note">Answers cite verbatim quotes from this document.</p>
           </div>
-          <div id="askThread" class="ask-thread"></div>
+
+          <div id="askThread" class="ask-thread" aria-live="polite"></div>
+
+          <div class="ask-suggest-wrap">
+            <div class="micro-label">Suggested for this policy</div>
+            <div class="ask-suggestions" id="quickQuestions"></div>
+          </div>
         </section>
 
         <!-- Tab 4: Recent -->
         <section id="panelHistory" class="tab-panel" role="tabpanel" aria-labelledby="tabHistory" hidden>
-          <div class="surface block-card">
+          <div class="history-wrap">
             <div class="block-head">
               <span class="micro-label">Recently scanned</span>
               <button id="clearHistoryBtn" class="link-btn" type="button">Clear all</button>
@@ -221,11 +213,11 @@
 
     <!-- Settings Sheet -->
     <div id="settingsBackdrop" class="sheet-backdrop" aria-hidden="true"></div>
-    <aside id="settingsDrawer" class="settings-sheet" aria-label="Clause settings" aria-hidden="true" inert>
+    <aside id="settingsDrawer" class="settings-sheet" role="dialog" aria-modal="true" aria-label="Clause settings" aria-hidden="true" inert>
       <div class="drawer-header">
         <div>
           <h2 class="drawer-title">Settings</h2>
-          <p class="drawer-sub">0 MB idle RAM · zero local model downloads</p>
+          <p class="drawer-sub">0 MB idle RAM · no local model downloads</p>
         </div>
         <button id="closeSettingsBtn" class="icon-btn" type="button" aria-label="Close settings">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -235,7 +227,7 @@
       </div>
 
       <div class="drawer-body">
-        <section class="surface settings-card">
+        <section class="settings-section">
           <div class="micro-label">Runtime</div>
           <div class="health-row">
             <div>
@@ -247,7 +239,7 @@
           <div class="health-row">
             <div>
               <div class="health-name">Footprint</div>
-              <div class="health-sub">Gemini Nano disabled · no disk bloat</div>
+              <div class="health-sub">Offline rules + on-demand bridge only</div>
             </div>
             <span class="status-pill ok">0 MB idle</span>
           </div>
@@ -262,7 +254,7 @@
           </div>
         </section>
 
-        <section class="surface settings-card">
+        <section class="settings-section">
           <div class="micro-label">AI Engine</div>
           <div class="field-block">
             <label class="field-label" for="engineSelect">Mode</label>
@@ -301,31 +293,43 @@
           </div>
         </section>
 
-        <section class="surface settings-card">
+        <section class="settings-section">
           <div class="micro-label">Browsing</div>
-          <label class="toggle-row">
-            <span>Floating pill on legal &amp; signup pages</span>
-            <input id="autoPillToggle" type="checkbox" checked />
+          <label class="toggle-row" for="autoPillToggle">
+            <span>Corner chip on legal &amp; signup pages</span>
+            <span class="toggle-switch">
+              <input id="autoPillToggle" type="checkbox" checked />
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
           </label>
-          <label class="toggle-row">
-            <span>Grade badge &amp; hover card beside policy links</span>
-            <input id="applyPopupsToggle" type="checkbox" checked />
+          <label class="toggle-row" for="applyPopupsToggle">
+            <span>Inline § badge &amp; compact preview card</span>
+            <span class="toggle-switch">
+              <input id="applyPopupsToggle" type="checkbox" checked />
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
           </label>
-          <label class="toggle-row">
+          <label class="toggle-row" for="compactModeToggle">
             <span>Compact clauses by default</span>
-            <input id="compactModeToggle" type="checkbox" checked />
+            <span class="toggle-switch">
+              <input id="compactModeToggle" type="checkbox" checked />
+              <span class="switch-track" aria-hidden="true"></span>
+            </span>
           </label>
           <div id="snoozedRow" class="snoozed-row" hidden>
             <span id="snoozedCountLabel" class="health-sub">0 snoozed sites</span>
             <button id="clearSnoozedBtn" class="link-btn" type="button">Un-snooze all</button>
           </div>
-          <div class="settings-actions">
-            <button id="saveSettingsBtn" class="btn-primary btn-sm" type="button">Save</button>
-            <button id="clearCacheBtn" class="btn-secondary btn-sm" type="button">Clear cache</button>
-          </div>
-          <p id="settingsSavedMsg" class="saved-msg" role="status" aria-live="polite"></p>
         </section>
       </div>
+
+      <footer class="drawer-footer">
+        <div class="drawer-footer-actions">
+          <button id="saveSettingsBtn" class="btn-primary btn-sm" type="button">Save settings</button>
+          <button id="clearCacheBtn" class="btn-secondary btn-sm" type="button">Clear cache</button>
+        </div>
+        <p id="settingsSavedMsg" class="saved-msg" role="status" aria-live="polite"></p>
+      </footer>
     </aside>
   </div>
 
